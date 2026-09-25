@@ -102,8 +102,8 @@ internal class ApplicationBuilder(
                     ).access_token ?: throw RuntimeException("Kunne ikke hente token")
             },
         )
-    private val aaregClient: AaregClient =
-        AaregClient(
+    private val aaregKlient: AaregKlient =
+        AaregKlient(
             aaregUrl = Configuration.aaregUrl,
             tokenProvider = tokenXClient(audience = Configuration.aaregAudience),
         )
