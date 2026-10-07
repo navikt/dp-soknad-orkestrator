@@ -17,6 +17,7 @@ internal object Configuration {
         ConfigurationMap(
             mapOf(
                 "PERSON_KONTO_REGISTER_URL" to "http://sokos-kontoregister-person.okonomi/api/borger/v1/hent-aktiv-konto",
+                "ENHETSREGISTERET_URL" to "https://data.brreg.no/enhetsregisteret",
             ),
         )
 
@@ -38,6 +39,7 @@ internal object Configuration {
 
     val aaregUrl by lazy { properties[Key("AAREG_URL", stringType)] }
     val aaregAudience by lazy { properties[Key("AAREG_AUDIENCE", stringType)] }
+    val enhetsregisteretUrl by lazy { properties[Key("ENHETSREGISTERET_URL", stringType)] }
 
     object Grupper : PropertyGroup() {
         val saksbehandler by stringType

@@ -108,6 +108,11 @@ internal class ApplicationBuilder(
             tokenProvider = tokenXClient(audience = Configuration.aaregAudience),
         )
 
+    private val enhetsregisterKlient: EnhetsregisterKlient =
+        EnhetsregisterKlient(
+            enhetsregisterUrl = Configuration.enhetsregisteretUrl,
+        )
+
     private val saksbehandlerBarnRepository = SaksbehandlerBarnRepositoryPostgres(dataSource)
 
     private val rapidsConnection =
