@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldNotBe
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
+import no.nav.dagpenger.soknad.orkestrator.config.objectMapper
 import no.nav.dagpenger.soknad.orkestrator.søknad.Tilstand.INNSENDT
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.melding.MeldingOmSøknadKlarTilJournalføringMottak
@@ -13,6 +14,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.pdf.PdfPayloadService
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonMedTidstempler
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import org.junit.jupiter.api.BeforeEach
+import tools.jackson.databind.node.ObjectNode
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.Test
@@ -69,7 +71,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
 
         rapidsConnection.inspektør.message(2)["@event_name"].asString() shouldBe "dokumentkrav_innsendt"
         rapidsConnection.inspektør.message(2)["innsendingsType"].asString() shouldBe "INNSENDT"
-        rapidsConnection.inspektør.message(2)["ferdigBesvart"].asBoolean() shouldBe false
+        rapidsConnection.inspektør.message(2)["ferdigBesvart"].asBoolean() shouldBe true
         rapidsConnection.inspektør.message(2)["kilde"].asString() shouldBe "orkestrator"
 
         val dokumenstasjonskrav = rapidsConnection.inspektør.message(2)["dokumentkrav"]
@@ -82,15 +84,17 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
     }
 
     @Test
-    fun `dokumentkrav_innsendt har ferdigBesvart true når alle dokumentasjonskrav er besvart`() {
+    fun `dokumentkrav_innsendt har ferdigBesvart false når et dokumentasjonskrav mangler begrunnelse`() {
         coEvery { søknadRepository.hent(søknadId) } returns Søknad(søknadId, ident)
+        val førsteSeksjon = objectMapper.readTree(dokumentasjonskrav.first())
+        (førsteSeksjon[0] as ObjectNode).remove("skjemaSvar")
         coEvery { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns
-            dokumentasjonskrav.map { it.replace("dokumentkravSvarSenderSenere", "dokumentkravEttersendt") }
+            listOf(førsteSeksjon.toString()) + dokumentasjonskrav.drop(1)
 
         rapidsConnection.sendTestMessage(søknadKlarTilJournalføringEvent)
 
         rapidsConnection.inspektør.message(2)["@event_name"].asString() shouldBe "dokumentkrav_innsendt"
-        rapidsConnection.inspektør.message(2)["ferdigBesvart"].asBoolean() shouldBe true
+        rapidsConnection.inspektør.message(2)["ferdigBesvart"].asBoolean() shouldBe false
     }
 
     @Test
@@ -173,7 +177,11 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
                   "tittel": "Oppsigelse - Bedrift 1 AS",
                   "type": "ArbeidsforholdArbeidsgiverenMinHarSagtMegOpp",
                   "svar": "dokumentkravSvarSenderSenere",
-                  "begrunnelse": "rrr"
+                  "begrunnelse": "rrr",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere",
+                    "hvaErGrunnenTilAtDuSenderDokumentetSenere": "rrr"
+                  }
                 },
                 {
                   "id": "ad70b80b-0d24-445d-87d4-7d08dd68d355",
@@ -183,7 +191,11 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
                   "tittel": "Arbeidsavtale - Bedrift 2 DA",
                   "type": "ArbeidsforholdArbeidsavtale",
                   "svar": "dokumentkravSvarSendtTidligere",
-                  "begrunnelse": "bbb?"
+                  "begrunnelse": "bbb?",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSendtTidligere",
+                    "nårSendteDuDokumentet": "bbb?"
+                  }
                 },
                 {
                   "id": "5fd32960-4b66-455f-a5e0-df49d8cde9e1",
@@ -193,7 +205,11 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
                   "tittel": "Permitteringsvarsel - Bedrift 2 DA",
                   "type": "ArbeidsforholdPermitteringsvarsel",
                   "svar": "dokumentkravSvarSenderIkke",
-                  "begrunnelse": "ccc"
+                  "begrunnelse": "ccc",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke",
+                    "hvaErGrunnenTilAtDuIkkeSenderDokumentet": "ccc"
+                  }
                 }
                           ]
             """.trimIndent(),

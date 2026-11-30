@@ -13,6 +13,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.melding.MeldingOmSøknadSlett
 import no.nav.dagpenger.soknad.orkestrator.søknad.melding.SøknadEndretTilstandMelding
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import no.nav.dagpenger.soknad.orkestrator.utils.erBoolean
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.time.LocalDateTime
 import java.util.UUID
@@ -329,10 +330,38 @@ class SøknadService(
         val alleDokumentasjonskravBesvart =
             dokumentasjonskrav.all { dokumentasjonskravJson ->
                 objectMapper.readTree(dokumentasjonskravJson).all { dokumentasjonskravNode ->
-                    val svar = dokumentasjonskravNode.findPath("svar")
-                    !svar.isMissingOrNull() && svar.asString() != "dokumentkravSvarSenderSenere"
+                    val svar = dokumentasjonskravNode.path("svar")
+                    !svar.isMissingOrNull() && søkerenSvaretFull(dokumentasjonskravNode, svar.asString())
                 }
             }
         return alleDokumentasjonskravBesvart
     }
+
+    private fun søkerenSvaretFull(
+        dokumentasjonskravNode: JsonNode,
+        svar: String,
+    ): Boolean =
+        when (svar) {
+            "dokumentkravSvarSendNå", "dokumentkravEttersendt" -> {
+                val filer = dokumentasjonskravNode.path("filer")
+                filer.isArray && !filer.isEmpty && !dokumentasjonskravNode.path("bundle").isMissingOrNull()
+            }
+
+            "dokumentkravSvarSenderSenere", "dokumentkravSvarSendtTidligere", "dokumentkravSvarSenderIkke" -> {
+                val skjemaSvar = dokumentasjonskravNode.path("skjemaSvar")
+                (
+                    !skjemaSvar.path("hvaErGrunnenTilAtDuSenderDokumentetSenere").isMissingOrNull() ||
+                        !skjemaSvar
+                            .path("nårSendteDuDokumentet")
+                            .isMissingOrNull() ||
+                        !skjemaSvar
+                            .path("hvaErGrunnenTilAtDuIkkeSenderDokumentet")
+                            .isMissingOrNull()
+                )
+            }
+
+            else -> {
+                false
+            }
+        }
 }
