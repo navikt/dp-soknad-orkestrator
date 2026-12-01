@@ -331,13 +331,13 @@ class SøknadService(
             dokumentasjonskrav.all { dokumentasjonskravJson ->
                 objectMapper.readTree(dokumentasjonskravJson).all { dokumentasjonskravNode ->
                     val svar = dokumentasjonskravNode.path("svar")
-                    !svar.isMissingOrNull() && søkerenSvaretFull(dokumentasjonskravNode, svar.asString())
+                    !svar.isMissingOrNull() && erDokumentasjonskravetBesvart(dokumentasjonskravNode, svar.asString())
                 }
             }
         return alleDokumentasjonskravBesvart
     }
 
-    private fun søkerenSvaretFull(
+    private fun erDokumentasjonskravetBesvart(
         dokumentasjonskravNode: JsonNode,
         svar: String,
     ): Boolean =

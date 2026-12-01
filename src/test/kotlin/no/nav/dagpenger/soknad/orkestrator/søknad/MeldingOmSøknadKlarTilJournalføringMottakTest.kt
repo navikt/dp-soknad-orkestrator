@@ -181,8 +181,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
                   "svar": "dokumentkravSvarSenderSenere",
                   "begrunnelse": "rrr",
                   "skjemaSvar": {
-                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere",
-                    "hvaErGrunnenTilAtDuSenderDokumentetSenere": "rrr"
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere"
                   }
                 }
             ]
