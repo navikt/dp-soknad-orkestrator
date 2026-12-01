@@ -342,26 +342,17 @@ class SøknadService(
         svar: String,
     ): Boolean =
         when (svar) {
+            "dokumentkravSvarSenderSenere" -> {
+                false
+            }
+
             "dokumentkravSvarSendNå", "dokumentkravEttersendt" -> {
                 val filer = dokumentasjonskravNode.path("filer")
                 filer.isArray && !filer.isEmpty && !dokumentasjonskravNode.path("bundle").isMissingOrNull()
             }
 
-            "dokumentkravSvarSenderSenere", "dokumentkravSvarSendtTidligere", "dokumentkravSvarSenderIkke" -> {
-                val skjemaSvar = dokumentasjonskravNode.path("skjemaSvar")
-                (
-                    !skjemaSvar.path("hvaErGrunnenTilAtDuSenderDokumentetSenere").isMissingOrNull() ||
-                        !skjemaSvar
-                            .path("nårSendteDuDokumentet")
-                            .isMissingOrNull() ||
-                        !skjemaSvar
-                            .path("hvaErGrunnenTilAtDuIkkeSenderDokumentet")
-                            .isMissingOrNull()
-                )
-            }
-
             else -> {
-                false
+                true
             }
         }
 }

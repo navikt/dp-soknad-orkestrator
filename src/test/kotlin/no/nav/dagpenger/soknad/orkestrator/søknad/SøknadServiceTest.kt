@@ -557,7 +557,6 @@ class SøknadServiceTest {
         strings = [
             """{"svar":"dokumentkravSvarSendNå","filer":[{"urn":"urn:vedlegg:fil"}],"bundle":{"urn":"urn:vedlegg:bundle"}}""",
             """{"svar":"dokumentkravEttersendt","filer":[{"urn":"urn:vedlegg:fil"}],"bundle":{"urn":"urn:vedlegg:bundle"}}""",
-            """{"svar":"dokumentkravSvarSenderSenere","skjemaSvar": {"velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere","hvaErGrunnenTilAtDuSenderDokumentetSenere": "sdfsdfsfdsf"}}""",
             """{"svar":"dokumentkravSvarSendtTidligere","skjemaSvar": {"velgHvaDuVilGjøre": "dokumentkravSvarSendtTidligere","nårSendteDuDokumentet": "dffdsfdsf"}}""",
             """{"svar":"dokumentkravSvarSenderIkke","skjemaSvar": {"velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke","hvaErGrunnenTilAtDuIkkeSenderDokumentet": "sadsad"}}""",
         ],
@@ -587,16 +586,6 @@ class SøknadServiceTest {
             """{"svar":"dokumentkravSvarSenderSenere","skjemaSvar":null}""",
             """{"svar":"dokumentkravSvarSenderSenere","skjemaSvar":{}}""",
             """{"svar":"dokumentkravSvarSenderSenere","skjemaSvar":{"velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere"}}""",
-            """{"svar":"dokumentkravSvarSendtTidligere"}""",
-            """{"svar":"dokumentkravSvarSendtTidligere","skjemaSvar":null}""",
-            """{"svar":"dokumentkravSvarSendtTidligere","skjemaSvar":{}}""",
-            """{"svar":"dokumentkravSvarSendtTidligere","skjemaSvar":{"velgHvaDuVilGjøre": "dokumentkravSvarSendtTidligere"}}""",
-            """{"svar":"dokumentkravSvarSenderIkke"}""",
-            """{"svar":"dokumentkravSvarSenderIkke","skjemaSvar":null}""",
-            """{"svar":"dokumentkravSvarSenderIkke","skjemaSvar":{}}""",
-            """{"svar":"dokumentkravSvarSenderIkke","skjemaSvar":{"velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke"}}""",
-            """{"svar":"ukjent","skjemaSvar":"Har ikke dokumentet"}""",
-            """{"skjemaSvar":{"svar":"dokumentkravSvarSenderSenere"},"begrunnelse":"Venter på dokumentasjon"}""",
         ],
     )
     fun `erSøknadFerdigBesvart returnerer false for et ufullstendig eller ukjent svar`(dokumentasjonskrav: String) {
@@ -614,14 +603,6 @@ class SøknadServiceTest {
                 """
                 [
                   {
-                    "svar": "dokumentkravSvarSenderSenere",
-                    "begrunnelse": "Venter på dokumentasjon",
-                    "skjemaSvar": {
-                      "velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere",
-                      "hvaErGrunnenTilAtDuSenderDokumentetSenere": "Venter på dokumentasjon"
-                    }
-                  },
-                  {
                     "svar": "dokumentkravEttersendt",
                     "skjemaSvar": {"velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere"},
                     "filer": [{"urn": "urn:vedlegg:fil1", "file": {}}],
@@ -638,37 +619,6 @@ class SøknadServiceTest {
 
         søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe true
     }
-
-    private val quizSeksjoner =
-        //language=json
-        """
-        {
-          "seksjoner": [
-            {
-              "fakta": [
-                {
-                  "id": "6001",
-                  "svar": "NOR",
-                  "type": "land",
-                  "beskrivendeId": "faktum.hvilket-land-bor-du-i"
-                }
-              ],
-              "beskrivendeId": "bostedsland"
-            },
-            {
-              "fakta": [
-                {
-                  "id": "7001",
-                  "svar": "true",
-                  "type": "boolean",
-                  "beskrivendeId": "faktum.avtjent-militaer-sivilforsvar-tjeneste-siste-12-mnd"
-                }
-              ],
-              "beskrivendeId": "verneplikt"
-            }
-          ]
-        }
-        """.trimIndent()
 
     private val erPermittertJson =
         """

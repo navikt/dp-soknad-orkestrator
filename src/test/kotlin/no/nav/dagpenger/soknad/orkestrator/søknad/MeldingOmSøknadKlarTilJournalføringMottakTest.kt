@@ -6,7 +6,6 @@ import io.kotest.matchers.shouldNotBe
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
-import no.nav.dagpenger.soknad.orkestrator.config.objectMapper
 import no.nav.dagpenger.soknad.orkestrator.søknad.Tilstand.INNSENDT
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.melding.MeldingOmSøknadKlarTilJournalføringMottak
@@ -14,7 +13,6 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.pdf.PdfPayloadService
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonMedTidstempler
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import org.junit.jupiter.api.BeforeEach
-import tools.jackson.databind.node.ObjectNode
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.Test
@@ -45,7 +43,13 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
 
     @Test
     fun `onPacket leser melding og behandler den som forventet`() {
-        coEvery { søknadRepository.hent(any()) } returns Søknad(søknadId, ident) andThen (Søknad(søknadId, ident, INNSENDT))
+        coEvery { søknadRepository.hent(any()) } returns Søknad(søknadId, ident) andThen (
+            Søknad(
+                søknadId,
+                ident,
+                INNSENDT,
+            )
+        )
 
         coEvery { seksjonRepository.hentDokumentasjonskrav(any(), any()) } returns dokumentasjonskrav
         coEvery { seksjonRepository.hentSeksjonForStatistikk(any(), any()) } returns seksjoner
@@ -76,7 +80,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
 
         val dokumenstasjonskrav = rapidsConnection.inspektør.message(2)["dokumentkrav"]
         dokumenstasjonskrav.size() shouldBe 5
-        dokumenstasjonskrav[0]["valg"].asString() shouldBe "SEND_SENERE"
+        dokumenstasjonskrav[0]["valg"].asString() shouldBe "SEND_TIDLIGERE"
         dokumenstasjonskrav[1]["valg"].asString() shouldBe "SEND_TIDLIGERE"
         dokumenstasjonskrav[2]["valg"].asString() shouldBe "SENDER_IKKE"
         dokumenstasjonskrav[3]["valg"].asString() shouldBe "SEND_NÅ"
@@ -86,10 +90,8 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
     @Test
     fun `dokumentkrav_innsendt har ferdigBesvart false når et dokumentasjonskrav mangler begrunnelse`() {
         coEvery { søknadRepository.hent(søknadId) } returns Søknad(søknadId, ident)
-        val førsteSeksjon = objectMapper.readTree(dokumentasjonskrav.first())
-        (førsteSeksjon[0] as ObjectNode).remove("skjemaSvar")
         coEvery { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns
-            listOf(førsteSeksjon.toString()) + dokumentasjonskrav.drop(1)
+            dokumentasjonskravMedSendSenere
 
         rapidsConnection.sendTestMessage(søknadKlarTilJournalføringEvent)
 
@@ -165,7 +167,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
             """{"navn":"Verneplikt","spørsmål":[{"id":"avtjentVerneplikt","type":"envalg","label":"Har du avtjent verneplikt i minst tre måneder de siste tolv månedene?","description":"Du kan ha rett til dagpenger hvis du har avtjent militærtjeneste eller obligatorisk sivilforsvarstjeneste i minst tre av de siste tolv månedene.","options":[{"value":"ja","label":"Ja"},{"value":"nei","label":"Nei"}],"svar":"ja"},{"id":"avtjentVernepliktDokumentasjonskravindikator","type":"dokumentasjonskravindikator","label":"Tjenestebevis"}]}""",
         )
 
-    private val dokumentasjonskrav =
+    private val dokumentasjonskravMedSendSenere =
         listOf(
             """
             [
@@ -181,6 +183,28 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
                   "skjemaSvar": {
                     "velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere",
                     "hvaErGrunnenTilAtDuSenderDokumentetSenere": "rrr"
+                  }
+                }
+            ]
+            """.trimIndent(),
+        )
+
+    private val dokumentasjonskrav =
+        listOf(
+            """
+            [
+                {
+                  "id": "b8106828-cee3-4634-938a-787fbb828dbb",
+                  "seksjonId": "arbeidsforhold",
+                  "spørsmålId": "hvordanHarDetteArbeidsforholdetEndretSeg",
+                  "skjemakode": "T8",
+                  "tittel": "Oppsigelse - Bedrift 1 AS",
+                  "type": "ArbeidsforholdArbeidsgiverenMinHarSagtMegOpp",
+                  "svar": "dokumentkravSvarSendtTidligere",
+                  "begrunnelse": "rrr",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSendtTidligere",
+                    "nårSendteDuDokumentet": "rrr"
                   }
                 },
                 {
