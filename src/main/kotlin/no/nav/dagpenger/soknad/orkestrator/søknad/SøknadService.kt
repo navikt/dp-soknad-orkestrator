@@ -13,6 +13,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.melding.MeldingOmSøknadSlett
 import no.nav.dagpenger.soknad.orkestrator.søknad.melding.SøknadEndretTilstandMelding
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import no.nav.dagpenger.soknad.orkestrator.utils.erBoolean
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.time.LocalDateTime
 import java.util.UUID
@@ -317,4 +318,41 @@ class SøknadService(
         }
         return false
     }
+
+    fun erSøknadFerdigBesvart(
+        søknadId: UUID,
+        ident: String,
+    ): Boolean {
+        val dokumentasjonskrav = seksjonRepository.hentDokumentasjonskrav(søknadId, ident)
+        if (dokumentasjonskrav.isEmpty()) {
+            return true
+        }
+        val alleDokumentasjonskravBesvart =
+            dokumentasjonskrav.all { dokumentasjonskravJson ->
+                objectMapper.readTree(dokumentasjonskravJson).all { dokumentasjonskravNode ->
+                    val svar = dokumentasjonskravNode.path("svar")
+                    !svar.isMissingOrNull() && erDokumentasjonskravetBesvart(dokumentasjonskravNode, svar.asString())
+                }
+            }
+        return alleDokumentasjonskravBesvart
+    }
+
+    private fun erDokumentasjonskravetBesvart(
+        dokumentasjonskravNode: JsonNode,
+        svar: String,
+    ): Boolean =
+        when (svar) {
+            "dokumentkravSvarSenderSenere" -> {
+                false
+            }
+
+            "dokumentkravSvarSendNå", "dokumentkravEttersendt" -> {
+                val filer = dokumentasjonskravNode.path("filer")
+                filer.isArray && !filer.isEmpty && !dokumentasjonskravNode.path("bundle").isMissingOrNull()
+            }
+
+            else -> {
+                true
+            }
+        }
 }

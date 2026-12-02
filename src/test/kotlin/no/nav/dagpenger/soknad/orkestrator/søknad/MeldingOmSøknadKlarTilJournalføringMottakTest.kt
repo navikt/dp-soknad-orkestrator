@@ -32,6 +32,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
             søknadRepository,
             seksjonRepository,
             pdfPayloadService,
+            SøknadService(søknadRepository, mockk(relaxed = true), seksjonRepository),
         )
     }
 
@@ -42,7 +43,13 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
 
     @Test
     fun `onPacket leser melding og behandler den som forventet`() {
-        coEvery { søknadRepository.hent(any()) } returns Søknad(søknadId, ident) andThen (Søknad(søknadId, ident, INNSENDT))
+        coEvery { søknadRepository.hent(any()) } returns Søknad(søknadId, ident) andThen (
+            Søknad(
+                søknadId,
+                ident,
+                INNSENDT,
+            )
+        )
 
         coEvery { seksjonRepository.hentDokumentasjonskrav(any(), any()) } returns dokumentasjonskrav
         coEvery { seksjonRepository.hentSeksjonForStatistikk(any(), any()) } returns seksjoner
@@ -73,11 +80,23 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
 
         val dokumenstasjonskrav = rapidsConnection.inspektør.message(2)["dokumentkrav"]
         dokumenstasjonskrav.size() shouldBe 5
-        dokumenstasjonskrav[0]["valg"].asString() shouldBe "SEND_SENERE"
+        dokumenstasjonskrav[0]["valg"].asString() shouldBe "SEND_TIDLIGERE"
         dokumenstasjonskrav[1]["valg"].asString() shouldBe "SEND_TIDLIGERE"
         dokumenstasjonskrav[2]["valg"].asString() shouldBe "SENDER_IKKE"
         dokumenstasjonskrav[3]["valg"].asString() shouldBe "SEND_NÅ"
         dokumenstasjonskrav[4]["valg"].asString() shouldBe "ETTERSENDT"
+    }
+
+    @Test
+    fun `dokumentkrav_innsendt har ferdigBesvart false når et dokumentasjonskrav mangler begrunnelse`() {
+        coEvery { søknadRepository.hent(søknadId) } returns Søknad(søknadId, ident)
+        coEvery { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns
+            dokumentasjonskravMedSendSenere
+
+        rapidsConnection.sendTestMessage(søknadKlarTilJournalføringEvent)
+
+        rapidsConnection.inspektør.message(2)["@event_name"].asString() shouldBe "dokumentkrav_innsendt"
+        rapidsConnection.inspektør.message(2)["ferdigBesvart"].asBoolean() shouldBe false
     }
 
     @Test
@@ -148,7 +167,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
             """{"navn":"Verneplikt","spørsmål":[{"id":"avtjentVerneplikt","type":"envalg","label":"Har du avtjent verneplikt i minst tre måneder de siste tolv månedene?","description":"Du kan ha rett til dagpenger hvis du har avtjent militærtjeneste eller obligatorisk sivilforsvarstjeneste i minst tre av de siste tolv månedene.","options":[{"value":"ja","label":"Ja"},{"value":"nei","label":"Nei"}],"svar":"ja"},{"id":"avtjentVernepliktDokumentasjonskravindikator","type":"dokumentasjonskravindikator","label":"Tjenestebevis"}]}""",
         )
 
-    private val dokumentasjonskrav =
+    private val dokumentasjonskravMedSendSenere =
         listOf(
             """
             [
@@ -160,7 +179,32 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
                   "tittel": "Oppsigelse - Bedrift 1 AS",
                   "type": "ArbeidsforholdArbeidsgiverenMinHarSagtMegOpp",
                   "svar": "dokumentkravSvarSenderSenere",
-                  "begrunnelse": "rrr"
+                  "begrunnelse": "rrr",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere"
+                  }
+                }
+            ]
+            """.trimIndent(),
+        )
+
+    private val dokumentasjonskrav =
+        listOf(
+            """
+            [
+                {
+                  "id": "b8106828-cee3-4634-938a-787fbb828dbb",
+                  "seksjonId": "arbeidsforhold",
+                  "spørsmålId": "hvordanHarDetteArbeidsforholdetEndretSeg",
+                  "skjemakode": "T8",
+                  "tittel": "Oppsigelse - Bedrift 1 AS",
+                  "type": "ArbeidsforholdArbeidsgiverenMinHarSagtMegOpp",
+                  "svar": "dokumentkravSvarSendtTidligere",
+                  "begrunnelse": "rrr",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSendtTidligere",
+                    "nårSendteDuDokumentet": "rrr"
+                  }
                 },
                 {
                   "id": "ad70b80b-0d24-445d-87d4-7d08dd68d355",
@@ -170,7 +214,11 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
                   "tittel": "Arbeidsavtale - Bedrift 2 DA",
                   "type": "ArbeidsforholdArbeidsavtale",
                   "svar": "dokumentkravSvarSendtTidligere",
-                  "begrunnelse": "bbb?"
+                  "begrunnelse": "bbb?",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSendtTidligere",
+                    "nårSendteDuDokumentet": "bbb?"
+                  }
                 },
                 {
                   "id": "5fd32960-4b66-455f-a5e0-df49d8cde9e1",
@@ -180,7 +228,11 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
                   "tittel": "Permitteringsvarsel - Bedrift 2 DA",
                   "type": "ArbeidsforholdPermitteringsvarsel",
                   "svar": "dokumentkravSvarSenderIkke",
-                  "begrunnelse": "ccc"
+                  "begrunnelse": "ccc",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke",
+                    "hvaErGrunnenTilAtDuIkkeSenderDokumentet": "ccc"
+                  }
                 }
                           ]
             """.trimIndent(),

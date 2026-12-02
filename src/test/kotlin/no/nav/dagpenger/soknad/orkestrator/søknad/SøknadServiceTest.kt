@@ -21,6 +21,9 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import tools.jackson.databind.node.ObjectNode
 import java.time.LocalDateTime
 import java.util.UUID.randomUUID
 import kotlin.test.Test
@@ -492,36 +495,130 @@ class SøknadServiceTest {
         søknader!!.tittel shouldBe "Søknad om dagpenger (ikke permittert)"
     }
 
-    private val quizSeksjoner =
-        //language=json
-        """
-        {
-          "seksjoner": [
-            {
-              "fakta": [
-                {
-                  "id": "6001",
-                  "svar": "NOR",
-                  "type": "land",
-                  "beskrivendeId": "faktum.hvilket-land-bor-du-i"
-                }
-              ],
-              "beskrivendeId": "bostedsland"
-            },
-            {
-              "fakta": [
-                {
-                  "id": "7001",
-                  "svar": "true",
-                  "type": "boolean",
-                  "beskrivendeId": "faktum.avtjent-militaer-sivilforsvar-tjeneste-siste-12-mnd"
-                }
-              ],
-              "beskrivendeId": "verneplikt"
-            }
-          ]
-        }
-        """.trimIndent()
+    @Test
+    fun `erSøknadFerdigBesvart returnerer false når ett dokumentasjonskrav ikke er besvart`() {
+        val søknadId = randomUUID()
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns
+            dokumentasjonskravMedBlantAnnetSendSenereSvar
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe false
+    }
+
+    @Test
+    fun `erSøknadFerdigBesvart returnerer true når alle krav er ettersendt`() {
+        val søknadId = randomUUID()
+
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns
+            dokumentasjonskravUtenSendSenere
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe true
+    }
+
+    @Test
+    fun `erSøknadFerdigBesvart returnerer false når et dokumentasjonskrav mangler svar`() {
+        val søknadId = randomUUID()
+        val dokumentasjonskrav = objectMapper.readTree(dokumentasjonskravUtenSendSenere.first())
+        (dokumentasjonskrav[0] as ObjectNode).remove("svar")
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns
+            listOf(dokumentasjonskrav.toString())
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe false
+    }
+
+    @Test
+    fun `erSøknadFerdigBesvart returnerer false når et dokumentasjonskrav har null som svar`() {
+        val søknadId = randomUUID()
+        val dokumentasjonskrav = objectMapper.readTree(dokumentasjonskravUtenSendSenere.first())
+        (dokumentasjonskrav[0] as ObjectNode).putNull("svar")
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns
+            listOf(dokumentasjonskrav.toString())
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe false
+    }
+
+    @Test
+    fun `erSøknadFerdigBesvart returnerer true når søknaden ikke har dokumentasjonskrav`() {
+        val søknadId = randomUUID()
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns emptyList()
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe true
+    }
+
+    @Test
+    fun `erSøknadFerdigBesvart returnerer true når alle dokumentasjonskrav i alle seksjoner er besvart`() {
+        val søknadId = randomUUID()
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns dokumentasjonskravUtenSendSenere
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe true
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            """{"svar":"dokumentkravSvarSendNå","filer":[{"urn":"urn:vedlegg:fil"}],"bundle":{"urn":"urn:vedlegg:bundle"}}""",
+            """{"svar":"dokumentkravEttersendt","filer":[{"urn":"urn:vedlegg:fil"}],"bundle":{"urn":"urn:vedlegg:bundle"}}""",
+            """{"svar":"dokumentkravSvarSendtTidligere","skjemaSvar": {"velgHvaDuVilGjøre": "dokumentkravSvarSendtTidligere","nårSendteDuDokumentet": "dffdsfdsf"}}""",
+            """{"svar":"dokumentkravSvarSenderIkke","skjemaSvar": {"velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke","hvaErGrunnenTilAtDuIkkeSenderDokumentet": "sadsad"}}""",
+        ],
+    )
+    fun `erSøknadFerdigBesvart returnerer true for et fullstendig svar`(dokumentasjonskrav: String) {
+        val søknadId = randomUUID()
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns listOf("[$dokumentasjonskrav]")
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe true
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            """{"svar":"dokumentkravSvarSendNå","bundle":{}}""",
+            """{"svar":"dokumentkravSvarSendNå","filer":null,"bundle":{}}""",
+            """{"svar":"dokumentkravSvarSendNå","filer":[],"bundle":{}}""",
+            """{"svar":"dokumentkravSvarSendNå","filer":{"urn":"urn:vedlegg:fil"},"bundle":{}}""",
+            """{"svar":"dokumentkravSvarSendNå","filer":[{"urn":"urn:vedlegg:fil"}]}""",
+            """{"svar":"dokumentkravSvarSendNå","filer":[{"urn":"urn:vedlegg:fil"}],"bundle":null}""",
+            """{"svar":"dokumentkravEttersendt","bundle":{}}""",
+            """{"svar":"dokumentkravEttersendt","filer":null,"bundle":{}}""",
+            """{"svar":"dokumentkravEttersendt","filer":[],"bundle":{}}""",
+            """{"svar":"dokumentkravEttersendt","filer":[{"urn":"urn:vedlegg:fil"}]}""",
+            """{"svar":"dokumentkravEttersendt","filer":[{"urn":"urn:vedlegg:fil"}],"bundle":null}""",
+            """{"svar":"dokumentkravSvarSenderSenere"}""",
+            """{"svar":"dokumentkravSvarSenderSenere","skjemaSvar":null}""",
+            """{"svar":"dokumentkravSvarSenderSenere","skjemaSvar":{}}""",
+            """{"svar":"dokumentkravSvarSenderSenere","skjemaSvar":{"velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere"}}""",
+        ],
+    )
+    fun `erSøknadFerdigBesvart returnerer false for et ufullstendig eller ukjent svar`(dokumentasjonskrav: String) {
+        val søknadId = randomUUID()
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns listOf("[$dokumentasjonskrav]")
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe false
+    }
+
+    @Test
+    fun `erSøknadFerdigBesvart returnerer true for begrunnet send senere og ettersendte filer`() {
+        val søknadId = randomUUID()
+        every { seksjonRepository.hentDokumentasjonskrav(søknadId, ident) } returns
+            listOf(
+                """
+                [
+                  {
+                    "svar": "dokumentkravEttersendt",
+                    "skjemaSvar": {"velgHvaDuVilGjøre": "dokumentkravSvarSenderSenere"},
+                    "filer": [{"urn": "urn:vedlegg:fil1", "file": {}}],
+                    "bundle": {"urn": "urn:vedlegg:bundle1"}
+                  },
+                  {
+                    "svar": "dokumentkravEttersendt",
+                    "filer": [{"urn": "urn:vedlegg:fil2", "file": {}}],
+                    "bundle": {"urn": "urn:vedlegg:bundle2"}
+                  }
+                ]
+                """.trimIndent(),
+            )
+
+        søknadService.erSøknadFerdigBesvart(søknadId, ident) shouldBe true
+    }
 
     private val erPermittertJson =
         """
@@ -621,7 +718,11 @@ class SøknadServiceTest {
                   "tittel": "Arbeidsavtale - Bedrift 2 DA",
                   "type": "ArbeidsforholdArbeidsavtale",
                   "svar": "dokumentkravSvarSenderIkke",
-                  "begrunnelse": "bbb?"
+                  "begrunnelse": "bbb?",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke",
+                    "hvaErGrunnenTilAtDuIkkeSenderDokumentet": "bbb?"
+                  }
                 },
                 {
                   "id": "5fd32960-4b66-455f-a5e0-df49d8cde9e1",
@@ -631,7 +732,11 @@ class SøknadServiceTest {
                   "tittel": "Permitteringsvarsel - Bedrift 2 DA",
                   "type": "ArbeidsforholdPermitteringsvarsel",
                   "svar": "dokumentkravSvarSenderIkke",
-                  "begrunnelse": "ccc"
+                  "begrunnelse": "ccc",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke",
+                    "hvaErGrunnenTilAtDuIkkeSenderDokumentet": "ccc"
+                  }
                 }
                           ]
             """.trimIndent(),
@@ -728,7 +833,11 @@ class SøknadServiceTest {
                   "tittel": "Arbeidsavtale - Bedrift 2 DA",
                   "type": "ArbeidsforholdArbeidsavtale",
                   "svar": "dokumentkravSvarSenderIkke",
-                  "begrunnelse": "bbb?"
+                  "begrunnelse": "bbb?",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke",
+                    "hvaErGrunnenTilAtDuIkkeSenderDokumentet": "bbb?"
+                  }
                 },
                 {
                   "id": "5fd32960-4b66-455f-a5e0-df49d8cde9e1",
@@ -738,7 +847,11 @@ class SøknadServiceTest {
                   "tittel": "Permitteringsvarsel - Bedrift 2 DA",
                   "type": "ArbeidsforholdPermitteringsvarsel",
                   "svar": "dokumentkravSvarSenderIkke",
-                  "begrunnelse": "ccc"
+                  "begrunnelse": "ccc",
+                  "skjemaSvar": {
+                    "velgHvaDuVilGjøre": "dokumentkravSvarSenderIkke",
+                    "hvaErGrunnenTilAtDuIkkeSenderDokumentet": "ccc"
+                  }
                 }
                           ]
             """.trimIndent(),
