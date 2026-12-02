@@ -4,6 +4,7 @@ import com.github.navikt.tbd_libs.rapids_and_rivers.JsonMessage
 import no.nav.dagpenger.soknad.orkestrator.søknad.Dokument
 import no.nav.dagpenger.soknad.orkestrator.søknad.Dokumentvariant
 import no.nav.dagpenger.soknad.orkestrator.søknad.NyJournalpost
+import java.time.LocalDateTime
 import java.util.UUID
 
 class BehovForJournalføringAvSøknadPdfOgVedlegg(
@@ -12,6 +13,7 @@ class BehovForJournalføringAvSøknadPdfOgVedlegg(
     private val dokumentvarianter: List<Dokumentvariant>,
     private val dokumenter: List<Dokument> = emptyList(),
     private val skjemakode: String,
+    private val søknadInnsendtTidspunkt: LocalDateTime?,
 ) {
     companion object {
         const val BEHOV = "journalfør_søknad_pdf_og_vedlegg"
@@ -21,11 +23,13 @@ class BehovForJournalføringAvSøknadPdfOgVedlegg(
         JsonMessage.newNeed(
             behov = listOf(BEHOV),
             map =
-                mapOf(
-                    "søknadId" to søknadId.toString(),
-                    "ident" to ident,
-                    "type" to "NY_DIALOG",
-                    BEHOV to
+                buildMap {
+                    put("søknadId", søknadId.toString())
+                    put("ident", ident)
+                    put("type", "NY_DIALOG")
+                    søknadInnsendtTidspunkt?.let { put("søknadInnsendtTidspunkt", it.toString()) }
+                    put(
+                        BEHOV,
                         NyJournalpost(
                             hovedDokument =
                                 Dokument(
@@ -34,6 +38,7 @@ class BehovForJournalføringAvSøknadPdfOgVedlegg(
                                 ),
                             dokumenter = dokumenter,
                         ),
-                ),
+                    )
+                },
         )
 }

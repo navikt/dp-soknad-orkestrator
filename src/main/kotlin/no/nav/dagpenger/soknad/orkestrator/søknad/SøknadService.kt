@@ -355,4 +355,19 @@ class SøknadService(
                 true
             }
         }
+
+    fun finnInnsendtTidspunkt(
+        ident: String,
+        søknadId: UUID,
+    ): LocalDateTime? {
+        val søknad = requireNotNull(søknadRepository.hent(søknadId)) { "Fant ikke søknad med id $søknadId" }
+
+        require(søknad.ident == ident) { "Søknad med id $søknadId tilhører ikke identen" }
+
+        if (søknad.innsendtTidspunkt == null) {
+            logg.warn { "Søknad med id $søknadId har ikke innsendtTidspunkt" }
+        }
+
+        return søknad.innsendtTidspunkt
+    }
 }
