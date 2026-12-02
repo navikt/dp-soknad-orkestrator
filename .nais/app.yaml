@@ -104,6 +104,7 @@ spec:
       external:
         - host: {{PDL_API_HOST}}
         - host: {{SAF_INGRESS}}
+        - host: {{AAREG_URL}}
         - host: data.brreg.no
   tokenx:
     enabled: true

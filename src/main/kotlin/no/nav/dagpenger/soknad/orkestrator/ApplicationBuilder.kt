@@ -16,11 +16,11 @@ import no.nav.dagpenger.soknad.orkestrator.PostgresDataSourceBuilder.runMigratio
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAd
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAdMaskin
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.tokenX
+import no.nav.dagpenger.soknad.orkestrator.api.rotApi
 import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.AaregKlient
 import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.ArbeidsforholdService
 import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.EnhetsregisterKlient
 import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.arbeidsforholdApi
-import no.nav.dagpenger.soknad.orkestrator.api.rotApi
 import no.nav.dagpenger.soknad.orkestrator.barn.BarnService
 import no.nav.dagpenger.soknad.orkestrator.barn.barnApi
 import no.nav.dagpenger.soknad.orkestrator.behov.BehovMottak
@@ -29,7 +29,6 @@ import no.nav.dagpenger.soknad.orkestrator.behov.SynkronBehovløser
 import no.nav.dagpenger.soknad.orkestrator.behov.SøknadsdataBehovMottak
 import no.nav.dagpenger.soknad.orkestrator.behov.api.behovApi
 import no.nav.dagpenger.soknad.orkestrator.config.configure
-import no.nav.dagpenger.soknad.orkestrator.opplysning.AaregClient
 import no.nav.dagpenger.soknad.orkestrator.opplysning.SaksbehandlerBarnRepositoryPostgres
 import no.nav.dagpenger.soknad.orkestrator.opplysning.landApi
 import no.nav.dagpenger.soknad.orkestrator.personalia.KontonummerService

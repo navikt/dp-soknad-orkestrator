@@ -46,11 +46,10 @@ class ArbeidsforholdServiceTest {
                 ]
                 """.trimIndent()
             coEvery { enhetsregisterKlient.hentOrganisasjon("910825518") } returns "Arbeidsgiver"
-            coEvery { enhetsregisterKlient.hentOrganisasjon("991644474") } returns "Dummy"
 
             val arbeidsforhold = arbeidsforholdService.hentArbeidsforhold("12345678910", "token")
 
-            arbeidsforhold.size shouldBe 3
+            arbeidsforhold.size shouldBe 2
             arbeidsforhold[0] shouldBe
                 Arbeidsforhold(
                     id = "12345",
@@ -72,29 +71,49 @@ class ArbeidsforholdServiceTest {
                     sluttårsak = null,
                     arbeidstidsordning = "Ukjent",
                 )
-            arbeidsforhold[2].id shouldBe "dummy"
             coVerify(exactly = 1) { aaregKlient.hentArbeidsforhold("12345678910", "token") }
             coVerify(exactly = 2) { enhetsregisterKlient.hentOrganisasjon("910825518") }
-            coVerify(exactly = 1) { enhetsregisterKlient.hentOrganisasjon("991644474") }
         }
 
     @Test
-    fun `beholder dummy arbeidsforhold når AAREG ikke har registrerte arbeidsforhold`() =
+    fun `returnerer en tom liste når AAREG ikke har registrerte arbeidsforhold`() =
         runBlocking {
             coEvery { aaregKlient.hentArbeidsforhold(any(), any()) } returns "[]"
-            coEvery { enhetsregisterKlient.hentOrganisasjon("991644474") } returns "Dummy"
+
+            arbeidsforholdService.hentArbeidsforhold("12345678910", "token") shouldBe emptyList()
+            coVerify(exactly = 0) { enhetsregisterKlient.hentOrganisasjon(any()) }
+        }
+
+    @Test
+    fun `beholder arbeidsforhold hos privatperson uten oppslag i Enhetsregisteret`() =
+        runBlocking {
+            coEvery { aaregKlient.hentArbeidsforhold(any(), any()) } returns
+                """
+                [
+                  {
+                    "navArbeidsforholdId": 12345,
+                    "arbeidssted": {
+                      "type": "Person",
+                      "identer": [{"type": "FOLKEREGISTERIDENT", "ident": "12345678910"}]
+                    },
+                    "ansettelsesperiode": {"startdato": "2020-01-01"},
+                    "ansettelsesdetaljer": []
+                  }
+                ]
+                """.trimIndent()
 
             arbeidsforholdService.hentArbeidsforhold("12345678910", "token") shouldBe
                 listOf(
                     Arbeidsforhold(
-                        id = "dummy",
-                        organisasjonsnummer = "991644474",
-                        organisasjonsnavn = "Dummy",
-                        startdato = LocalDate.now(),
-                        sluttdato = LocalDate.now(),
-                        sluttårsak = "dummy",
+                        id = "12345",
+                        organisasjonsnummer = null,
+                        organisasjonsnavn = "",
+                        startdato = LocalDate.of(2020, 1, 1),
+                        sluttdato = null,
+                        sluttårsak = null,
                         arbeidstidsordning = "Ukjent",
                     ),
                 )
+            coVerify(exactly = 0) { enhetsregisterKlient.hentOrganisasjon(any()) }
         }
 }

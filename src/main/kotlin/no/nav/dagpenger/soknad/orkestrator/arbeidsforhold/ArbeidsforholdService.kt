@@ -21,19 +21,11 @@ class ArbeidsforholdService(
                 .values()
                 .map {
                     toArbeidsforhold(it)
-                }.plus(
-                    Arbeidsforhold(
-                        id = "dummy",
-                        organisasjonsnummer = "991644474",
-                        organisasjonsnavn = "",
-                        startdato = LocalDate.now(),
-                        sluttdato = LocalDate.now(),
-                        sluttårsak = "dummy",
-                        arbeidstidsordning = "Ukjent",
-                    ),
-                )
-        arbeidsforhold.map {
-            it.organisasjonsnavn = enhetsregisterKlient.hentOrganisasjon(it.organisasjonsnummer!!)
+                }
+        arbeidsforhold.forEach { forhold ->
+            forhold.organisasjonsnummer?.let { organisasjonsnummer ->
+                forhold.organisasjonsnavn = enhetsregisterKlient.hentOrganisasjon(organisasjonsnummer)
+            }
         }
         return arbeidsforhold
     }
