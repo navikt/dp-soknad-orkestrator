@@ -1,4 +1,4 @@
-package no.nav.dagpenger.soknad.orkestrator.opplysning
+package no.nav.dagpenger.soknad.orkestrator.arbeidsforhold
 
 import io.kotest.matchers.shouldBe
 import io.ktor.client.engine.mock.MockEngine

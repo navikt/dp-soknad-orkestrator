@@ -1,0 +1,100 @@
+package no.nav.dagpenger.soknad.orkestrator.arbeidsforhold
+
+import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import java.time.LocalDate
+import kotlin.test.Test
+
+class ArbeidsforholdServiceTest {
+    private val aaregKlient = mockk<AaregKlient>()
+    private val enhetsregisterKlient = mockk<EnhetsregisterKlient>()
+    private val arbeidsforholdService = ArbeidsforholdService(aaregKlient, enhetsregisterKlient)
+
+    @Test
+    fun `henter og mapper arbeidsforhold med organisasjonsnavn og permitteringer`() =
+        runBlocking {
+            coEvery { aaregKlient.hentArbeidsforhold("12345678910", "token") } returns
+                """
+                [
+                  {
+                    "navArbeidsforholdId": 12345,
+                    "arbeidssted": {
+                      "identer": [
+                        {"type": "ANNEN_IDENT", "ident": "annen"},
+                        {"type": "ORGANISASJONSNUMMER", "ident": "910825518"}
+                      ]
+                    },
+                    "ansettelsesperiode": {
+                      "startdato": "2020-01-01",
+                      "sluttdato": "2025-12-31",
+                      "sluttaarsak": {"kode": "arbeidstakerHarSagtOpp"}
+                    },
+                    "ansettelsesdetaljer": [{"arbeidstidsordning": {"kode": "ikkeSkift"}}],
+                    "permitteringer": [
+                      {"type": {"kode": "permittering"}, "startdato": "2025-01-01", "prosent": 50.0}
+                    ]
+                  },
+                  {
+                    "navArbeidsforholdId": 67890,
+                    "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
+                    "ansettelsesperiode": {"startdato": "2026-01-01", "sluttdato": null},
+                    "ansettelsesdetaljer": []
+                  }
+                ]
+                """.trimIndent()
+            coEvery { enhetsregisterKlient.hentOrganisasjon("910825518") } returns "Arbeidsgiver"
+            coEvery { enhetsregisterKlient.hentOrganisasjon("991644474") } returns "Dummy"
+
+            val arbeidsforhold = arbeidsforholdService.hentArbeidsforhold("12345678910", "token")
+
+            arbeidsforhold.size shouldBe 3
+            arbeidsforhold[0] shouldBe
+                Arbeidsforhold(
+                    id = "12345",
+                    organisasjonsnummer = "910825518",
+                    organisasjonsnavn = "Arbeidsgiver",
+                    startdato = LocalDate.of(2020, 1, 1),
+                    sluttdato = LocalDate.of(2025, 12, 31),
+                    sluttårsak = "arbeidstakerHarSagtOpp",
+                    arbeidstidsordning = "ikkeSkift",
+                    permitteringer = listOf(Permittering("permittering", LocalDate.of(2025, 1, 1), 50.0)),
+                )
+            arbeidsforhold[1] shouldBe
+                Arbeidsforhold(
+                    id = "67890",
+                    organisasjonsnummer = "910825518",
+                    organisasjonsnavn = "Arbeidsgiver",
+                    startdato = LocalDate.of(2026, 1, 1),
+                    sluttdato = null,
+                    sluttårsak = null,
+                    arbeidstidsordning = "Ukjent",
+                )
+            arbeidsforhold[2].id shouldBe "dummy"
+            coVerify(exactly = 1) { aaregKlient.hentArbeidsforhold("12345678910", "token") }
+            coVerify(exactly = 2) { enhetsregisterKlient.hentOrganisasjon("910825518") }
+            coVerify(exactly = 1) { enhetsregisterKlient.hentOrganisasjon("991644474") }
+        }
+
+    @Test
+    fun `beholder dummy arbeidsforhold når AAREG ikke har registrerte arbeidsforhold`() =
+        runBlocking {
+            coEvery { aaregKlient.hentArbeidsforhold(any(), any()) } returns "[]"
+            coEvery { enhetsregisterKlient.hentOrganisasjon("991644474") } returns "Dummy"
+
+            arbeidsforholdService.hentArbeidsforhold("12345678910", "token") shouldBe
+                listOf(
+                    Arbeidsforhold(
+                        id = "dummy",
+                        organisasjonsnummer = "991644474",
+                        organisasjonsnavn = "Dummy",
+                        startdato = LocalDate.now(),
+                        sluttdato = LocalDate.now(),
+                        sluttårsak = "dummy",
+                        arbeidstidsordning = "Ukjent",
+                    ),
+                )
+        }
+}
