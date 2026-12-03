@@ -10,6 +10,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.mottak.SøknadPdfGenerertOgMe
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonService
 import no.nav.dagpenger.soknad.orkestrator.utils.asUUID
 import org.junit.jupiter.api.BeforeEach
+import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.Test
 
@@ -94,6 +95,26 @@ class SøknadPdfGenerertOgMellomlagretMottakTest {
             message(0)[BehovForJournalføringAvSøknadPdfOgVedlegg.BEHOV] shouldNotBe null
             message(0)[BehovForJournalføringAvSøknadPdfOgVedlegg.BEHOV]["hovedDokument"]["skjemakode"].asString() shouldBe "04-01.03"
         }
+    }
+
+    @Test
+    fun `skal sende med innsendt tidspunkt for søknaden i behovet`() {
+        val innsendtTidspunkt = LocalDateTime.of(2026, 11, 30, 23, 59, 12)
+        every { søknadService.finnInnsendtTidspunkt(ident, søknadId) } returns innsendtTidspunkt
+
+        rapidsConnection.sendTestMessage(genererOgMellomlagreSøknadPdfLøsning)
+
+        rapidsConnection.inspektør.message(0)["søknadInnsendtTidspunkt"].asString() shouldBe "2026-11-30T23:59:12"
+    }
+
+    @Test
+    fun `skal ikke sende med søknadInnsendtTidspunkt når søknaden mangler innsendt tidspunkt`() {
+        every { søknadService.finnInnsendtTidspunkt(ident, søknadId) } returns null
+
+        rapidsConnection.sendTestMessage(genererOgMellomlagreSøknadPdfLøsning)
+
+        rapidsConnection.inspektør.size shouldBe 1
+        rapidsConnection.inspektør.message(0).has("søknadInnsendtTidspunkt") shouldBe false
     }
 
     private val genererOgMellomlagreSøknadPdfLøsning =

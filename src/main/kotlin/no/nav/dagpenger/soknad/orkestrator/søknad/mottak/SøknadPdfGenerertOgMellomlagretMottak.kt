@@ -64,6 +64,7 @@ internal class SøknadPdfGenerertOgMellomlagretMottak(
                     dokumentvarianter = packet["@løsning"][BEHOV].dokumentVarianter(),
                     dokumenter = søknadService.opprettDokumenterFraDokumentasjonskrav(søknadId, ident),
                     skjemakode = søknadService.finnSkjemaKode(ident, søknadId),
+                    søknadInnsendtTidspunkt = søknadService.finnInnsendtTidspunkt(ident, søknadId),
                 )
 
             rapidsConnection.publish(ident, behovForJournalføringAvSøknadPdfOgVedlegg.asMessage().toJson())
