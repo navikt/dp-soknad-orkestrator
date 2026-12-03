@@ -51,8 +51,8 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonService
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.seksjonApi
 import no.nav.dagpenger.soknad.orkestrator.søknad.søknadApi
 import no.nav.helse.rapids_rivers.RapidApplication
-import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.name
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.name
 
 internal class ApplicationBuilder(
     configuration: Map<String, String>,

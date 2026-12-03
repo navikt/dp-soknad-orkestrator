@@ -1,8 +1,9 @@
-import org.jetbrains.exposed.dao.id.IntIdTable
-import org.jetbrains.exposed.sql.Column
-import org.jetbrains.exposed.sql.javatime.date
-import org.jetbrains.exposed.sql.javatime.datetime
-import org.jetbrains.exposed.sql.javatime.timestampWithTimeZone
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
+import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.javatime.date
+import org.jetbrains.exposed.v1.javatime.datetime
+import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -13,7 +14,7 @@ object QuizOpplysningTabell : IntIdTable("quiz_opplysning") {
     val beskrivendeId: Column<String> = varchar("beskrivende_id", 255)
     val type: Column<String> = text("type")
     val ident: Column<String> = varchar("ident", 11)
-    val søknadId: Column<UUID> = uuid("soknad_id")
+    val søknadId: Column<UUID> = javaUUID("soknad_id")
 }
 
 object TekstTabell : IntIdTable("tekst") {
@@ -86,8 +87,8 @@ object EgenNæringSvarTabell : IntIdTable("egen_næring_svar") {
 }
 
 object BarnSøknadMappingTabell : IntIdTable("barn_soknad_mapping") {
-    val søknadId: Column<UUID> = uuid("soknad_id")
-    val søknadbarnId: Column<UUID> = uuid("soknadbarn_id")
+    val søknadId: Column<UUID> = javaUUID("soknad_id")
+    val søknadbarnId: Column<UUID> = javaUUID("soknadbarn_id")
 }
 
 object BarnTabell : IntIdTable("barn") {
@@ -95,7 +96,7 @@ object BarnTabell : IntIdTable("barn") {
 }
 
 object BarnSvarTabell : IntIdTable("barn_svar") {
-    val barnSvarId: Column<UUID> = uuid("barn_svar_id")
+    val barnSvarId: Column<UUID> = javaUUID("barn_svar_id")
     val barnId: Column<Int> = integer("barn_id").references(BarnTabell.id)
     val fornavnMellomnavn: Column<String> = text("fornavn_mellomnavn")
     val etternavn: Column<String> = text("etternavn")

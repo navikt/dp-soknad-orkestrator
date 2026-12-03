@@ -12,26 +12,31 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.Tilstand.SLETTET_AV_SYSTEM
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadTabell.journalpostId
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadTabell.tilstand
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonV2Tabell
-import org.jetbrains.exposed.dao.id.IntIdTable
-import org.jetbrains.exposed.sql.Column
-import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.andWhere
-import org.jetbrains.exposed.sql.deleteWhere
-import org.jetbrains.exposed.sql.exposedLogger
-import org.jetbrains.exposed.sql.insert
-import org.jetbrains.exposed.sql.javatime.dateTimeLiteral
-import org.jetbrains.exposed.sql.javatime.datetime
-import org.jetbrains.exposed.sql.json.jsonb
-import org.jetbrains.exposed.sql.or
-import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.stringLiteral
-import org.jetbrains.exposed.sql.transactions.transaction
-import org.jetbrains.exposed.sql.update
-import org.jetbrains.exposed.sql.upsert
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.exposedLogger
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.core.stringLiteral
+import org.jetbrains.exposed.v1.javatime.dateTimeLiteral
+import org.jetbrains.exposed.v1.javatime.datetime
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.andWhere
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
+import org.jetbrains.exposed.v1.jdbc.upsert
+import org.jetbrains.exposed.v1.json.jsonb
 import tools.jackson.databind.JsonNode
 import java.time.LocalDateTime
 import java.time.LocalDateTime.now
@@ -325,7 +330,7 @@ class SøknadRepository(
 
 object SøknadTabell : IntIdTable("soknad") {
     val opprettet: Column<LocalDateTime> = datetime("opprettet").default(now())
-    val søknadId: Column<UUID> = uuid("soknad_id")
+    val søknadId: Column<UUID> = javaUUID("soknad_id")
     val ident: Column<String> = varchar("ident", 11)
     val tilstand: Column<String> = text("tilstand").default(PÅBEGYNT.name)
     val oppdatertTidspunkt: Column<LocalDateTime> = datetime("oppdatert_tidspunkt")
@@ -337,7 +342,7 @@ object SøknadTabell : IntIdTable("soknad") {
 
 object SøknadDataTabell : IntIdTable("soknad_data") {
     val opprettet: Column<LocalDateTime> = datetime("opprettet").default(now())
-    val søknadId: Column<UUID> = uuid("soknad_id").references(SøknadTabell.søknadId)
+    val søknadId: Column<UUID> = javaUUID("soknad_id").references(SøknadTabell.søknadId)
     val soknadData: Column<JsonNode> =
         jsonb("soknad_data", { serializeSøknadData(it) }, { deserializeSøknadData(it) })
 }
@@ -348,6 +353,6 @@ private fun deserializeSøknadData(søknadData: String): JsonNode = objectMapper
 
 object EttersendingJournalpostTabell : IntIdTable("ettersending_journalpost") {
     val opprettet: Column<LocalDateTime> = datetime("opprettet").default(now())
-    val søknadId: Column<UUID> = uuid("soknad_id").references(SøknadTabell.søknadId)
+    val søknadId: Column<UUID> = javaUUID("soknad_id").references(SøknadTabell.søknadId)
     val journalpostId: Column<String> = varchar("journalpost_id", 32)
 }
