@@ -2,15 +2,17 @@ package no.nav.dagpenger.soknad.orkestrator.søknad.db
 
 import no.nav.dagpenger.soknad.orkestrator.søknad.Status
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadStatus
-import org.jetbrains.exposed.dao.id.LongIdTable
-import org.jetbrains.exposed.sql.Column
-import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
-import org.jetbrains.exposed.sql.insert
-import org.jetbrains.exposed.sql.json.json
-import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.json.json
 import java.util.UUID
 import javax.sql.DataSource
 
@@ -53,7 +55,7 @@ class SøknadStatusRepository(
 }
 
 object SøknadStatusTabell : LongIdTable("soknad_status") {
-    val søknadId: Column<UUID> = uuid("soknad_id").references(SøknadTabell.søknadId)
+    val søknadId: Column<UUID> = javaUUID("soknad_id").references(SøknadTabell.søknadId)
     val ident: Column<String> = varchar("ident", 11)
     val behandlingId: Column<String> = text("behandling_id")
     val førteTil: Column<String> = text("forte_til")

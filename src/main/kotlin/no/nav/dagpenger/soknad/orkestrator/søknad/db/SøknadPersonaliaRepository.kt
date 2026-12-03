@@ -1,13 +1,15 @@
 package no.nav.dagpenger.soknad.orkestrator.søknad.db
 
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadPersonalia
-import org.jetbrains.exposed.dao.id.IntIdTable
-import org.jetbrains.exposed.sql.Column
-import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.transactions.transaction
-import org.jetbrains.exposed.sql.upsert
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.upsert
 import java.util.UUID
 import javax.sql.DataSource
 
@@ -69,7 +71,7 @@ class SøknadPersonaliaRepository(
 }
 
 object SøknadPersonaliaTabell : IntIdTable("soknad_personalia") {
-    val søknadId: Column<UUID> = uuid("soknad_id")
+    val søknadId: Column<UUID> = javaUUID("soknad_id")
     val ident: Column<String> = varchar("ident", 11)
     val fornavn: Column<String> = varchar("fornavn", 255)
     val mellomnavn: Column<String?> = varchar("mellomnavn", 255).nullable()

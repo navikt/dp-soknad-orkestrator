@@ -13,7 +13,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.Status.Avslag
 import no.nav.dagpenger.soknad.orkestrator.søknad.Status.Innvilgelse
 import no.nav.dagpenger.soknad.orkestrator.søknad.Søknad
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadStatus
-import org.jetbrains.exposed.exceptions.ExposedSQLException
+import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import java.util.UUID.randomUUID
 import kotlin.test.BeforeTest
 import kotlin.test.Test

@@ -12,7 +12,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadStatus
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadStatusRepository
 import no.nav.dagpenger.soknad.orkestrator.utils.asUUID
-import org.jetbrains.exposed.exceptions.ExposedSQLException
+import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 
 class SøknadsbehandlingFerdigMottak(
     val rapidsConnection: RapidsConnection,
