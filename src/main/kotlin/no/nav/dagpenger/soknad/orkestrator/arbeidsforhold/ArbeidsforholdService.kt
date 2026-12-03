@@ -1,5 +1,6 @@
 package no.nav.dagpenger.soknad.orkestrator.arbeidsforhold
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.LocalDate
@@ -8,6 +9,10 @@ class ArbeidsforholdService(
     val aaregKlient: AaregKlient,
     val enhetsregisterKlient: EnhetsregisterKlient,
 ) {
+    private companion object {
+        private val logger = KotlinLogging.logger {}
+    }
+
     private val mapper = jacksonObjectMapper()
 
     suspend fun hentArbeidsforhold(
@@ -15,49 +20,32 @@ class ArbeidsforholdService(
         token: String,
     ): List<Arbeidsforhold> {
         val arbeidsforholdResponse = aaregKlient.hentArbeidsforhold(fnr, token)
+        logger.info { "Hentet arbeidsforhold fra AAREG: $arbeidsforholdResponse" }
         val arbeidsforhold: List<Arbeidsforhold> =
             mapper
                 .readTree(arbeidsforholdResponse)
                 .values()
                 .map {
                     toArbeidsforhold(it)
+                }.onEach { forhold ->
+                    forhold.arbeidsgiverIdent.let { organisasjonsnummer ->
+                        if (organisasjonsnummer.length == 9) {
+                            forhold.organisasjonsnavn = enhetsregisterKlient.hentOrganisasjon(organisasjonsnummer)
+                        } else {
+                            forhold.organisasjonsnavn = ""
+                        }
+                    }
                 }
-        arbeidsforhold.forEach { forhold ->
-            forhold.organisasjonsnummer?.let { organisasjonsnummer ->
-                forhold.organisasjonsnavn = enhetsregisterKlient.hentOrganisasjon(organisasjonsnummer)
-            }
-        }
         return arbeidsforhold
     }
 
     private fun toArbeidsforhold(aaregArbeidsforhold: JsonNode): Arbeidsforhold =
         Arbeidsforhold(
             id = aaregArbeidsforhold["navArbeidsforholdId"].asString(),
-            organisasjonsnummer = toOrganisasjonsnummer(aaregArbeidsforhold["arbeidssted"]),
+            arbeidsgiverIdent = hentArbeidsgiverIdent(aaregArbeidsforhold["arbeidssted"]),
             organisasjonsnavn = "",
             startdato = aaregArbeidsforhold["ansettelsesperiode"]["startdato"].asLocalDate(),
             sluttdato = aaregArbeidsforhold["ansettelsesperiode"]["sluttdato"].asNullableLocalDate(),
-            sluttårsak =
-                aaregArbeidsforhold["ansettelsesperiode"]
-                    .get("sluttaarsak")
-                    ?.get("kode")
-                    ?.asString(),
-            arbeidstidsordning =
-                aaregArbeidsforhold["ansettelsesdetaljer"]
-                    .firstOrNull()
-                    ?.get("arbeidstidsordning")
-                    ?.get("kode")
-                    ?.asString() ?: "Ukjent",
-            permitteringer =
-                aaregArbeidsforhold["permitteringer"]
-                    ?.values()
-                    ?.map {
-                        Permittering(
-                            kode = it["type"]["kode"].asString(),
-                            startdato = it["startdato"].asLocalDate(),
-                            prosent = it["prosent"].asDouble(),
-                        )
-                    } ?: emptyList(),
         )
 
     private fun JsonNode?.asLocalDate(): LocalDate =
@@ -66,10 +54,13 @@ class ArbeidsforholdService(
     private fun JsonNode?.asNullableLocalDate(): LocalDate? =
         this?.takeUnless { it.isNull || it.isMissingNode }?.asString()?.let(LocalDate::parse)
 
-    private fun toOrganisasjonsnummer(arbeidssted: JsonNode?): String? =
+    private fun hentArbeidsgiverIdent(arbeidssted: JsonNode?): String =
         arbeidssted
             ?.get("identer")
-            ?.firstOrNull { it["type"].asString() == "ORGANISASJONSNUMMER" }
+            ?.first { it["type"].asString() == "ORGANISASJONSNUMMER" || it["type"].asString() == "FOLKEREGISTERIDENT" }
             ?.get("ident")
-            ?.asString()
+            ?.asString() ?: run {
+            logger.warn { "Arbeidsforhold må ha organisasjonsnummer eller folkeregisterident" }
+            ""
+        }
 }

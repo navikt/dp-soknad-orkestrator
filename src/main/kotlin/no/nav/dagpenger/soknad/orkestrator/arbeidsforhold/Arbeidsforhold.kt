@@ -10,37 +10,25 @@ data class ArbeidsforholdResponse(
     val startdato: LocalDate,
     @get:JsonProperty("sluttdato")
     val sluttdato: LocalDate? = null,
-    @get:JsonProperty("sluttårsak")
-    val sluttårsak: String? = null,
-    @get:JsonProperty("arbeidstidsordning")
-    val arbeidstidsordning: String,
+    @get:JsonProperty("arbeidsgiverIdent")
+    val arbeidsgiverIdent: String,
     @get:JsonProperty("organisasjonsnavn")
-    val organisasjonsnavn: String? = null,
-)
-
-data class Permittering(
-    val kode: String,
-    val startdato: LocalDate,
-    val prosent: Double,
+    val organisasjonsnavn: kotlin.String? = null,
 )
 
 data class Arbeidsforhold(
     val id: String,
-    val organisasjonsnummer: String?,
+    val arbeidsgiverIdent: String,
     var organisasjonsnavn: String? = "",
     val startdato: LocalDate,
     val sluttdato: LocalDate?,
-    val sluttårsak: String?,
-    val arbeidstidsordning: String,
-    val permitteringer: List<Permittering> = emptyList(),
 ) {
     internal fun toResponse(organisasjonsnavn: String?) =
         ArbeidsforholdResponse(
             id = id,
             startdato = startdato,
             sluttdato = sluttdato,
-            sluttårsak = sluttårsak,
-            arbeidstidsordning = arbeidstidsordning,
+            arbeidsgiverIdent = arbeidsgiverIdent,
             organisasjonsnavn = organisasjonsnavn,
         )
 }

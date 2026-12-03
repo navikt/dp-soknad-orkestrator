@@ -40,7 +40,13 @@ class ArbeidsforholdServiceTest {
                   {
                     "navArbeidsforholdId": 67890,
                     "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
-                    "ansettelsesperiode": {"startdato": "2026-01-01", "sluttdato": null},
+                    "ansettelsesperiode": {"startdato": "2026-01-01", "sluttdato": "2026-05-31"},
+                    "ansettelsesdetaljer": []
+                  },
+                  {
+                    "navArbeidsforholdId": 67891,
+                    "arbeidssted": {"identer": [{"type": "FOLKEREGISTERIDENT", "ident": "01010112345"}]},
+                    "ansettelsesperiode": {"startdato": "2026-06-01", "sluttdato": null},
                     "ansettelsesdetaljer": []
                   }
                 ]
@@ -49,27 +55,30 @@ class ArbeidsforholdServiceTest {
 
             val arbeidsforhold = arbeidsforholdService.hentArbeidsforhold("12345678910", "token")
 
-            arbeidsforhold.size shouldBe 2
+            arbeidsforhold.size shouldBe 3
             arbeidsforhold[0] shouldBe
                 Arbeidsforhold(
                     id = "12345",
-                    organisasjonsnummer = "910825518",
+                    arbeidsgiverIdent = "910825518",
                     organisasjonsnavn = "Arbeidsgiver",
                     startdato = LocalDate.of(2020, 1, 1),
                     sluttdato = LocalDate.of(2025, 12, 31),
-                    sluttårsak = "arbeidstakerHarSagtOpp",
-                    arbeidstidsordning = "ikkeSkift",
-                    permitteringer = listOf(Permittering("permittering", LocalDate.of(2025, 1, 1), 50.0)),
                 )
             arbeidsforhold[1] shouldBe
                 Arbeidsforhold(
                     id = "67890",
-                    organisasjonsnummer = "910825518",
+                    arbeidsgiverIdent = "910825518",
                     organisasjonsnavn = "Arbeidsgiver",
                     startdato = LocalDate.of(2026, 1, 1),
+                    sluttdato = LocalDate.of(2026, 5, 31),
+                )
+            arbeidsforhold[2] shouldBe
+                Arbeidsforhold(
+                    id = "67891",
+                    arbeidsgiverIdent = "01010112345",
+                    organisasjonsnavn = "",
+                    startdato = LocalDate.of(2026, 6, 1),
                     sluttdato = null,
-                    sluttårsak = null,
-                    arbeidstidsordning = "Ukjent",
                 )
             coVerify(exactly = 1) { aaregKlient.hentArbeidsforhold("12345678910", "token") }
             coVerify(exactly = 2) { enhetsregisterKlient.hentOrganisasjon("910825518") }
@@ -106,12 +115,10 @@ class ArbeidsforholdServiceTest {
                 listOf(
                     Arbeidsforhold(
                         id = "12345",
-                        organisasjonsnummer = null,
+                        arbeidsgiverIdent = "12345678910",
                         organisasjonsnavn = "",
                         startdato = LocalDate.of(2020, 1, 1),
                         sluttdato = null,
-                        sluttårsak = null,
-                        arbeidstidsordning = "Ukjent",
                     ),
                 )
             coVerify(exactly = 0) { enhetsregisterKlient.hentOrganisasjon(any()) }
