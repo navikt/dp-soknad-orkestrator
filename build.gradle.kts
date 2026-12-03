@@ -65,7 +65,7 @@ dependencies {
 
     implementation("io.ktor:ktor-server-netty:${libs.versions.ktor.get()}")
     implementation("io.ktor:ktor-server-config-yaml:${libs.versions.ktor.get()}")
-    implementation("io.ktor:ktor-server-content-negotiation:3.5.2")
+    implementation("io.ktor:ktor-server-content-negotiation:3.6.2")
 
     testImplementation(kotlin("test"))
     testImplementation(libs.ktor.client.mock)
