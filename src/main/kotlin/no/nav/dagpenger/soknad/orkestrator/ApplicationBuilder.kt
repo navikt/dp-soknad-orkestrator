@@ -17,6 +17,10 @@ import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAd
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAdMaskin
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.tokenX
 import no.nav.dagpenger.soknad.orkestrator.api.rotApi
+import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.AaregKlient
+import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.ArbeidsforholdService
+import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.EnhetsregisterKlient
+import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.arbeidsforholdApi
 import no.nav.dagpenger.soknad.orkestrator.barn.BarnService
 import no.nav.dagpenger.soknad.orkestrator.barn.barnApi
 import no.nav.dagpenger.soknad.orkestrator.behov.BehovMottak
@@ -101,6 +105,21 @@ internal class ApplicationBuilder(
                     ).access_token ?: throw RuntimeException("Kunne ikke hente token")
             },
         )
+    private val aaregKlient: AaregKlient =
+        AaregKlient(
+            aaregUrl = Configuration.aaregUrl,
+            tokenProvider = tokenXClient(audience = Configuration.aaregAudience),
+        )
+
+    private val enhetsregisterKlient: EnhetsregisterKlient =
+        EnhetsregisterKlient(
+            enhetsregisterUrl = Configuration.enhetsregisteretUrl,
+        )
+    private val arbeidsforholdService =
+        ArbeidsforholdService(
+            aaregKlient = aaregKlient,
+            enhetsregisterKlient = enhetsregisterKlient,
+        )
 
     private val saksbehandlerBarnRepository = SaksbehandlerBarnRepositoryPostgres(dataSource)
 
@@ -125,6 +144,7 @@ internal class ApplicationBuilder(
                             }
                         }
                         rotApi()
+                        arbeidsforholdApi(arbeidsforholdService)
                         søknadApi(søknadService, seksjonService)
                         seksjonApi(seksjonService)
                         personaliaApi(personaliaService)
