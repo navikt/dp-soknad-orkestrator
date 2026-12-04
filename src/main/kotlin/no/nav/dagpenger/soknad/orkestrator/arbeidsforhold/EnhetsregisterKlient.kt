@@ -37,7 +37,7 @@ class EnhetsregisterKlient(
         runCatching {
             hentEnhet(organisasjonsNummer)
         }.onFailure {
-            logger.error(it) { "Feil ved henting av organisasjonsnavn for $it" }
+            logger.error(it) { "Feil ved henting av organisasjonsnavn for $organisasjonsNummer" }
         }.onSuccess {
             val organisasjon = mapper.readValue<Organisasjon>(it)
             return organisasjon.navn

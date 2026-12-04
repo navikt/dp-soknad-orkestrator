@@ -13,13 +13,13 @@ data class ArbeidsforholdResponse(
     @get:JsonProperty("arbeidsgiverIdent")
     val arbeidsgiverIdent: String,
     @get:JsonProperty("organisasjonsnavn")
-    val organisasjonsnavn: kotlin.String? = null,
+    val arbeidsgiverNavn: String? = null,
 )
 
 data class Arbeidsforhold(
     val id: String,
     val arbeidsgiverIdent: String,
-    var organisasjonsnavn: String? = "",
+    var arbeidsgiverNavn: String? = "",
     val startdato: LocalDate,
     val sluttdato: LocalDate?,
 ) {
@@ -29,6 +29,6 @@ data class Arbeidsforhold(
             startdato = startdato,
             sluttdato = sluttdato,
             arbeidsgiverIdent = arbeidsgiverIdent,
-            organisasjonsnavn = organisasjonsnavn,
+            arbeidsgiverNavn = organisasjonsnavn,
         )
 }

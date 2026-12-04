@@ -29,6 +29,7 @@ class AaregKlient(
         withContext(Dispatchers.IO) {
             val urlBuilder = URLBuilder(aaregUrl).appendEncodedPathSegments(API_PATH, ARBEIDSFORHOLD_PATH).build()
             val tokenTilAareg = tokenProvider.invoke(token)
+            logger.info { "Henter arbeidsforhold for $fnr fra AAREG. Token: $tokenTilAareg" }
 
             try {
                 val response: HttpResponse =

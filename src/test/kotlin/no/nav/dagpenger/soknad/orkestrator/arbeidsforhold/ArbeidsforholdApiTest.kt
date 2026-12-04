@@ -59,7 +59,7 @@ class ArbeidsforholdApiTest {
                 Arbeidsforhold(
                     id = "12345",
                     arbeidsgiverIdent = "910825518",
-                    organisasjonsnavn = "Arbeidsgiver",
+                    arbeidsgiverNavn = "Arbeidsgiver",
                     startdato = LocalDate.of(2020, 1, 1),
                     sluttdato = LocalDate.of(2025, 12, 31),
                 ),
@@ -80,7 +80,7 @@ class ArbeidsforholdApiTest {
                       {
                         "id": "12345",
                         "arbeidsgiverIdent": "910825518",
-                        "organisasjonsnavn": "Arbeidsgiver",
+                        "arbeidsgiverNavn": "Arbeidsgiver",
                         "startdato": "2020-01-01",
                         "sluttdato": "2025-12-31"
                       }

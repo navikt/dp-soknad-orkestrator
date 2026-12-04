@@ -11,6 +11,7 @@ class ArbeidsforholdService(
 ) {
     private companion object {
         private val logger = KotlinLogging.logger {}
+        private val sikkerlogg = KotlinLogging.logger("tjenestekall.ArbeidsforholdService")
     }
 
     private val mapper = jacksonObjectMapper()
@@ -20,7 +21,6 @@ class ArbeidsforholdService(
         token: String,
     ): List<Arbeidsforhold> {
         val arbeidsforholdResponse = aaregKlient.hentArbeidsforhold(fnr, token)
-        logger.info { "Hentet arbeidsforhold fra AAREG: $arbeidsforholdResponse" }
         val arbeidsforhold: List<Arbeidsforhold> =
             mapper
                 .readTree(arbeidsforholdResponse)
@@ -28,11 +28,21 @@ class ArbeidsforholdService(
                 .map {
                     toArbeidsforhold(it)
                 }.onEach { forhold ->
-                    forhold.arbeidsgiverIdent.let { organisasjonsnummer ->
-                        if (organisasjonsnummer.length == 9) {
-                            forhold.organisasjonsnavn = enhetsregisterKlient.hentOrganisasjon(organisasjonsnummer)
+                    forhold.arbeidsgiverIdent.let { ident ->
+                        if (ident.length == 9) {
+                            var organisasjonNavn = enhetsregisterKlient.hentOrganisasjon(ident)
+                            forhold.arbeidsgiverNavn =
+                                if (organisasjonNavn.isNotEmpty()) {
+                                    organisasjonNavn
+                                } else {
+                                    sikkerlogg.warn { "Arbeidsforhold har ugyldig arbeidsgiverIdent: ${forhold.arbeidsgiverIdent}" }
+                                    ident
+                                }
+                        } else if (ident.length == 11) {
+                            forhold.arbeidsgiverNavn = ident
                         } else {
-                            forhold.organisasjonsnavn = ""
+                            sikkerlogg.warn { "Arbeidsforhold har ugyldig arbeidsgiverIdent: ${forhold.arbeidsgiverIdent}" }
+                            forhold.arbeidsgiverNavn = ident
                         }
                     }
                 }
@@ -43,7 +53,7 @@ class ArbeidsforholdService(
         Arbeidsforhold(
             id = aaregArbeidsforhold["navArbeidsforholdId"].asString(),
             arbeidsgiverIdent = hentArbeidsgiverIdent(aaregArbeidsforhold["arbeidssted"]),
-            organisasjonsnavn = "",
+            arbeidsgiverNavn = "",
             startdato = aaregArbeidsforhold["ansettelsesperiode"]["startdato"].asLocalDate(),
             sluttdato = aaregArbeidsforhold["ansettelsesperiode"]["sluttdato"].asNullableLocalDate(),
         )

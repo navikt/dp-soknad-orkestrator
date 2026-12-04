@@ -60,7 +60,7 @@ class ArbeidsforholdServiceTest {
                 Arbeidsforhold(
                     id = "12345",
                     arbeidsgiverIdent = "910825518",
-                    organisasjonsnavn = "Arbeidsgiver",
+                    arbeidsgiverNavn = "Arbeidsgiver",
                     startdato = LocalDate.of(2020, 1, 1),
                     sluttdato = LocalDate.of(2025, 12, 31),
                 )
@@ -68,7 +68,7 @@ class ArbeidsforholdServiceTest {
                 Arbeidsforhold(
                     id = "67890",
                     arbeidsgiverIdent = "910825518",
-                    organisasjonsnavn = "Arbeidsgiver",
+                    arbeidsgiverNavn = "Arbeidsgiver",
                     startdato = LocalDate.of(2026, 1, 1),
                     sluttdato = LocalDate.of(2026, 5, 31),
                 )
@@ -76,7 +76,7 @@ class ArbeidsforholdServiceTest {
                 Arbeidsforhold(
                     id = "67891",
                     arbeidsgiverIdent = "01010112345",
-                    organisasjonsnavn = "",
+                    arbeidsgiverNavn = "01010112345",
                     startdato = LocalDate.of(2026, 6, 1),
                     sluttdato = null,
                 )
@@ -116,7 +116,7 @@ class ArbeidsforholdServiceTest {
                     Arbeidsforhold(
                         id = "12345",
                         arbeidsgiverIdent = "12345678910",
-                        organisasjonsnavn = "",
+                        arbeidsgiverNavn = "12345678910",
                         startdato = LocalDate.of(2020, 1, 1),
                         sluttdato = null,
                     ),
