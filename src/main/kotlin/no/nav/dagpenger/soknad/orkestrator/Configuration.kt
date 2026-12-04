@@ -17,6 +17,7 @@ internal object Configuration {
         ConfigurationMap(
             mapOf(
                 "PERSON_KONTO_REGISTER_URL" to "http://sokos-kontoregister-person.okonomi/api/borger/v1/hent-aktiv-konto",
+                "ENHETSREGISTERET_URL" to "https://data.brreg.no/enhetsregisteret",
             ),
         )
 
@@ -35,6 +36,18 @@ internal object Configuration {
 
     val safUrl by lazy { properties[Key("SAF_URL", stringType)] }
     val safScope by lazy { properties[Key("SAF_SCOPE", stringType)] }
+
+    val aaregUrl by lazy {
+        properties[Key("AAREG_URL", stringType)].let {
+            "https://$it"
+        }
+    }
+    val aaregAudience by lazy { properties[Key("AAREG_AUDIENCE", stringType)] }
+    val enhetsregisteretUrl by lazy {
+        properties[Key("ENHETSREGISTERET_URL", stringType)].let {
+            "https://$it"
+        }
+    }
 
     object Grupper : PropertyGroup() {
         val saksbehandler by stringType
