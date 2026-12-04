@@ -36,7 +36,7 @@ jobs:
       - name: Build and test
         run: ./gradlew --configuration-cache --build-cache check installDist
       - name: Publish results (unit test)
-        uses: EnricoMi/publish-unit-test-result-action@v2.24.0
+        uses: EnricoMi/publish-unit-test-result-action@v2.26.0
         if: (!cancelled())
         with:
           files: "**/build/test-results/test/TEST-*.xml"
