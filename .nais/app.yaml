@@ -24,6 +24,9 @@ spec:
       - type: POSTGRES_18
         highAvailability: true
         diskAutoresize: true
+        maintenance:
+          day: 2
+          hour: 4 # UTC
         databases:
           - name : soknad-orkestrator
             envVarPrefix: DB
