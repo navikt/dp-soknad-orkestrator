@@ -21,6 +21,7 @@ class ArbeidsforholdService(
         token: String,
     ): List<Arbeidsforhold> {
         val arbeidsforholdResponse = aaregKlient.hentArbeidsforhold(fnr, token)
+        val organisasjonsnavn = mutableMapOf<String, String>()
         val arbeidsforhold: List<Arbeidsforhold> =
             mapper
                 .readTree(arbeidsforholdResponse)
@@ -30,12 +31,14 @@ class ArbeidsforholdService(
                 }.onEach { forhold ->
                     forhold.arbeidsgiverIdent.let { ident ->
                         if (ident.length == 9) {
-                            var organisasjonNavn = enhetsregisterKlient.hentOrganisasjon(ident)
+                            val organisasjonNavn =
+                                organisasjonsnavn.getOrPut(ident) {
+                                    enhetsregisterKlient.hentOrganisasjon(ident)
+                                }
                             forhold.arbeidsgiverNavn =
                                 if (organisasjonNavn.isNotEmpty()) {
                                     organisasjonNavn
                                 } else {
-                                    sikkerlogg.warn { "Arbeidsforhold har ugyldig arbeidsgiverIdent: ${forhold.arbeidsgiverIdent}" }
                                     ident
                                 }
                         } else if (ident.length == 11) {
@@ -67,7 +70,7 @@ class ArbeidsforholdService(
     private fun hentArbeidsgiverIdent(arbeidssted: JsonNode?): String =
         arbeidssted
             ?.get("identer")
-            ?.first { it["type"].asString() == "ORGANISASJONSNUMMER" || it["type"].asString() == "FOLKEREGISTERIDENT" }
+            ?.firstOrNull { it["type"].asString() == "ORGANISASJONSNUMMER" || it["type"].asString() == "FOLKEREGISTERIDENT" }
             ?.get("ident")
             ?.asString() ?: run {
             logger.warn { "Arbeidsforhold må ha organisasjonsnummer eller folkeregisterident" }

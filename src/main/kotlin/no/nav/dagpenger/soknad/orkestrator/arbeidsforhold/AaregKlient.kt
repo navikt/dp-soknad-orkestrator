@@ -1,6 +1,5 @@
 package no.nav.dagpenger.soknad.orkestrator.arbeidsforhold
 
-import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -30,30 +29,23 @@ class AaregKlient(
             val urlBuilder = URLBuilder(aaregUrl).appendEncodedPathSegments(API_PATH, ARBEIDSFORHOLD_PATH).build()
             val tokenTilAareg = tokenProvider.invoke(token)
 
-            try {
-                val response: HttpResponse =
-                    httpKlient.post(urlBuilder) {
-                        header("Authorization", "Bearer $tokenTilAareg")
-                        contentType(ContentType.Application.Json)
-                        setBody(ArbeidsforholdRequest(arbeidstakerId = fnr))
-                    }
-
-                if (response.status != HttpStatusCode.OK) {
-                    logger.warn { "Kall til AAREG feilet med status ${response.status}" }
-                    return@withContext ""
+            val response: HttpResponse =
+                httpKlient.post(urlBuilder) {
+                    header("Authorization", "Bearer $tokenTilAareg")
+                    contentType(ContentType.Application.Json)
+                    setBody(ArbeidsforholdRequest(arbeidstakerId = fnr))
                 }
 
-                return@withContext response.bodyAsText()
-            } catch (e: Exception) {
-                logger.warn { "Henting eller mapping av arbeidsforhold fra AAREG feilet: " + e }
-                ""
+            check(response.status == HttpStatusCode.OK) {
+                "Kall til AAREG feilet med status ${response.status}"
             }
+
+            response.bodyAsText()
         }
 
     companion object {
         private const val API_PATH = "api"
         private const val ARBEIDSFORHOLD_PATH = "v2/arbeidstaker/arbeidsforhold"
-        private val logger = KotlinLogging.logger {}
     }
 }
 

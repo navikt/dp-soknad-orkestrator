@@ -5,6 +5,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.LocalDate
 import kotlin.test.Test
 
@@ -14,7 +16,7 @@ class ArbeidsforholdServiceTest {
     private val arbeidsforholdService = ArbeidsforholdService(aaregKlient, enhetsregisterKlient)
 
     @Test
-    fun `henter og mapper arbeidsforhold med organisasjonsnavn og permitteringer`() =
+    fun `henter og mapper arbeidsforhold med organisasjonsnavn`() =
         runBlocking {
             coEvery { aaregKlient.hentArbeidsforhold("12345678910", "token") } returns
                 """
@@ -32,10 +34,7 @@ class ArbeidsforholdServiceTest {
                       "sluttdato": "2025-12-31",
                       "sluttaarsak": {"kode": "arbeidstakerHarSagtOpp"}
                     },
-                    "ansettelsesdetaljer": [{"arbeidstidsordning": {"kode": "ikkeSkift"}}],
-                    "permitteringer": [
-                      {"type": {"kode": "permittering"}, "startdato": "2025-01-01", "prosent": 50.0}
-                    ]
+                    "ansettelsesdetaljer": [{"arbeidstidsordning": {"kode": "ikkeSkift"}}]
                   },
                   {
                     "navArbeidsforholdId": 67890,
@@ -81,6 +80,40 @@ class ArbeidsforholdServiceTest {
                     sluttdato = null,
                 )
             coVerify(exactly = 1) { aaregKlient.hentArbeidsforhold("12345678910", "token") }
+            coVerify(exactly = 1) { enhetsregisterKlient.hentOrganisasjon("910825518") }
+            coVerify(exactly = 1) { enhetsregisterKlient.hentOrganisasjon(any()) }
+        }
+
+    @Test
+    fun `gjenbruker tomt organisasjonsnavn per forespørsel men gjør nytt oppslag ved neste forespørsel`() =
+        runBlocking {
+            coEvery { aaregKlient.hentArbeidsforhold(any(), any()) } returns
+                """
+                [
+                  {
+                    "navArbeidsforholdId": 12345,
+                    "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
+                    "ansettelsesperiode": {"startdato": "2020-01-01"}
+                  },
+                  {
+                    "navArbeidsforholdId": 67890,
+                    "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
+                    "ansettelsesperiode": {"startdato": "2026-01-01"}
+                  }
+                ]
+                """.trimIndent()
+            coEvery { enhetsregisterKlient.hentOrganisasjon("910825518") } returns ""
+
+            val arbeidsforhold = arbeidsforholdService.hentArbeidsforhold("12345678910", "token")
+
+            arbeidsforhold.map { it.arbeidsgiverNavn } shouldBe listOf("910825518", "910825518")
+            coVerify(exactly = 1) { enhetsregisterKlient.hentOrganisasjon("910825518") }
+
+            coEvery { enhetsregisterKlient.hentOrganisasjon("910825518") } returns "Arbeidsgiver"
+
+            val oppdaterteArbeidsforhold = arbeidsforholdService.hentArbeidsforhold("12345678910", "token")
+
+            oppdaterteArbeidsforhold.map { it.arbeidsgiverNavn } shouldBe listOf("Arbeidsgiver", "Arbeidsgiver")
             coVerify(exactly = 2) { enhetsregisterKlient.hentOrganisasjon("910825518") }
         }
 
@@ -90,6 +123,40 @@ class ArbeidsforholdServiceTest {
             coEvery { aaregKlient.hentArbeidsforhold(any(), any()) } returns "[]"
 
             arbeidsforholdService.hentArbeidsforhold("12345678910", "token") shouldBe emptyList()
+            coVerify(exactly = 0) { enhetsregisterKlient.hentOrganisasjon(any()) }
+        }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "{}",
+            """{"identer": []}""",
+            """{"identer": [{"type": "ANNEN_IDENT", "ident": "annen"}]}""",
+        ],
+    )
+    fun `beholder arbeidsforhold uten gyldig ident uten oppslag i Enhetsregisteret`(arbeidssted: String) =
+        runBlocking {
+            coEvery { aaregKlient.hentArbeidsforhold(any(), any()) } returns
+                """
+                [
+                  {
+                    "navArbeidsforholdId": 12345,
+                    "arbeidssted": $arbeidssted,
+                    "ansettelsesperiode": {"startdato": "2020-01-01"}
+                  }
+                ]
+                """.trimIndent()
+
+            arbeidsforholdService.hentArbeidsforhold("12345678910", "token") shouldBe
+                listOf(
+                    Arbeidsforhold(
+                        id = "12345",
+                        arbeidsgiverIdent = "",
+                        arbeidsgiverNavn = "",
+                        startdato = LocalDate.of(2020, 1, 1),
+                        sluttdato = null,
+                    ),
+                )
             coVerify(exactly = 0) { enhetsregisterKlient.hentOrganisasjon(any()) }
         }
 

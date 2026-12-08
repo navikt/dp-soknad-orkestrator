@@ -17,7 +17,7 @@ internal object Configuration {
         ConfigurationMap(
             mapOf(
                 "PERSON_KONTO_REGISTER_URL" to "http://sokos-kontoregister-person.okonomi/api/borger/v1/hent-aktiv-konto",
-                "ENHETSREGISTERET_URL" to "https://data.brreg.no/enhetsregisteret",
+                "ENHETSREGISTERET_URL" to "data.brreg.no/enhetsregisteret",
             ),
         )
 

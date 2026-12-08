@@ -3,15 +3,90 @@ package no.nav.dagpenger.soknad.orkestrator.arbeidsforhold
 import io.kotest.matchers.shouldBe
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.ResponseException
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import no.nav.dagpenger.soknad.orkestrator.utils.configureHttpClient
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import java.io.IOException
+import java.util.concurrent.CancellationException
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 internal class AaregKlientTest {
+    @Test
+    fun `returnerer tom JSON-liste når AAREG ikke har arbeidsforhold`() =
+        runBlocking<Unit> {
+            val klient =
+                AaregKlient(
+                    aaregUrl = "http://localhost",
+                    tokenProvider = { "token" },
+                    httpKlient = configureHttpClient(MockEngine { respond("[]") }),
+                )
+
+            klient.hentArbeidsforhold("12345678910", "token") shouldBe "[]"
+        }
+
+    @ParameterizedTest
+    @ValueSource(ints = [400, 401, 403, 404, 500, 503])
+    fun `propagerer HTTP-feil fra AAREG`(statuskode: Int) =
+        runBlocking<Unit> {
+            val status = HttpStatusCode.fromValue(statuskode)
+            val klient =
+                AaregKlient(
+                    aaregUrl = "http://localhost",
+                    tokenProvider = { "token" },
+                    httpKlient = configureHttpClient(MockEngine { respond("Feil", status) }),
+                )
+
+            val feil = assertFailsWith<ResponseException> { klient.hentArbeidsforhold("12345678910", "token") }
+
+            feil.response.status shouldBe status
+        }
+
+    @Test
+    fun `avviser respons uten innhold fra AAREG`() =
+        runBlocking<Unit> {
+            val klient =
+                AaregKlient(
+                    aaregUrl = "http://localhost",
+                    tokenProvider = { "token" },
+                    httpKlient = configureHttpClient(MockEngine { respond("", HttpStatusCode.NoContent) }),
+                )
+
+            assertFailsWith<IllegalStateException> { klient.hentArbeidsforhold("12345678910", "token") }
+        }
+
+    @Test
+    fun `propagerer nettverksfeil fra AAREG`() =
+        runBlocking<Unit> {
+            val klient =
+                AaregKlient(
+                    aaregUrl = "http://localhost",
+                    tokenProvider = { "token" },
+                    httpKlient = configureHttpClient(MockEngine { throw IOException("Nettverksfeil") }),
+                )
+
+            assertFailsWith<IOException> { klient.hentArbeidsforhold("12345678910", "token") }
+        }
+
+    @Test
+    fun `propagerer kansellering av AAREG-kall`() =
+        runBlocking<Unit> {
+            val klient =
+                AaregKlient(
+                    aaregUrl = "http://localhost",
+                    tokenProvider = { "token" },
+                    httpKlient = configureHttpClient(MockEngine { throw CancellationException("Kansellert") }),
+                )
+
+            assertFailsWith<CancellationException> { klient.hentArbeidsforhold("12345678910", "token") }
+        }
+
     @Test
     fun `returnerer arbeidsforhold fra AAREG`() {
         runBlocking {
