@@ -49,10 +49,10 @@ class EnhetsregisterKlient(
     suspend fun hentEnhet(orgnummer: String): String =
         withContext(Dispatchers.IO) {
             try {
-                httpKlient.get("$enhetsregisterUrl/api/enheter/$orgnummer").body()
+                httpKlient.get("$enhetsregisterUrl/api/underenheter/$orgnummer").body()
             } catch (e: ClientRequestException) {
                 when (e.response.status.value) {
-                    404 -> httpKlient.get("$enhetsregisterUrl/api/underenheter/$orgnummer").body()
+                    404 -> httpKlient.get("$enhetsregisterUrl/api/enheter/$orgnummer").body()
                     else -> throw e
                 }
             }
