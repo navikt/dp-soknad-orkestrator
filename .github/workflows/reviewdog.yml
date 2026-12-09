@@ -5,11 +5,17 @@ jobs:
   code-style-violations:
     name: Check coding style violations
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: ktlint
-        uses: ScaCap/action-ktlint@master
         with:
-          github_token: ${{ secrets.github_token }}
-          reporter: github-check
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6.4.1
+      - name: ktlint
+        run: ./gradlew ktlintCheck
