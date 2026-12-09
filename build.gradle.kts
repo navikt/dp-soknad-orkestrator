@@ -13,7 +13,7 @@ val junitJupiterVersion: String by project
 plugins {
     kotlin("jvm") version "2.5.0"
     id("io.ktor.plugin") version "3.6.2"
-    id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.0"
 }
 
 group = "no.nav"
