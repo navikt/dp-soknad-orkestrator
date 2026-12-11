@@ -1,6 +1,7 @@
 package no.nav.dagpenger.soknad.orkestrator.arbeidsforhold
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import no.nav.dagpenger.soknad.orkestrator.personalia.PersonaliaService
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.LocalDate
@@ -8,6 +9,7 @@ import java.time.LocalDate
 class ArbeidsforholdService(
     val aaregKlient: AaregKlient,
     val enhetsregisterKlient: EnhetsregisterKlient,
+    val personaliaService: PersonaliaService,
 ) {
     private companion object {
         private val logger = KotlinLogging.logger {}
@@ -21,31 +23,44 @@ class ArbeidsforholdService(
         token: String,
     ): List<Arbeidsforhold> {
         val arbeidsforholdResponse = aaregKlient.hentArbeidsforhold(fnr, token)
-        val organisasjonsnavn = mutableMapOf<String, String>()
+        val arbeidsgivernavn = mutableMapOf<String, String>()
         val arbeidsforhold: List<Arbeidsforhold> =
             mapper
                 .readTree(arbeidsforholdResponse)
                 .values()
                 .map {
                     toArbeidsforhold(it)
-                }.onEach { forhold ->
-                    forhold.arbeidsgiverIdent.let { ident ->
+                }.onEach { arbeidsforhold ->
+                    arbeidsforhold.arbeidsgiverIdent.let { ident ->
                         if (ident.length == 9) {
                             val organisasjonNavn =
-                                organisasjonsnavn.getOrPut(ident) {
+                                arbeidsgivernavn.getOrPut(ident) {
                                     enhetsregisterKlient.hentOrganisasjon(ident)
                                 }
-                            forhold.arbeidsgiverNavn =
+                            arbeidsforhold.arbeidsgiverNavn =
                                 if (organisasjonNavn.isNotEmpty()) {
                                     organisasjonNavn
                                 } else {
                                     ident
                                 }
                         } else if (ident.length == 11) {
-                            forhold.arbeidsgiverNavn = ident
+                            arbeidsforhold.arbeidsgiverNavn =
+                                arbeidsgivernavn.getOrPut(ident) {
+                                    try {
+                                        val personNavnDto = personaliaService.hentPersonNavn(ident, token)
+                                        listOf(personNavnDto.fornavn, personNavnDto.mellomnavn, personNavnDto.etternavn)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" ")
+                                    } catch (e: Exception) {
+                                        sikkerlogg.info {
+                                            "Noe gikk feil under henting av navnet på privat arbeidsgiver: $ident. ${e.message}"
+                                        }
+                                        ident
+                                    }
+                                }
                         } else {
-                            sikkerlogg.warn { "Arbeidsforhold har ugyldig arbeidsgiverIdent: ${forhold.arbeidsgiverIdent}" }
-                            forhold.arbeidsgiverNavn = ident
+                            sikkerlogg.info { "Arbeidsforhold har ugyldig arbeidsgiverIdent: ${arbeidsforhold.arbeidsgiverIdent}" }
+                            arbeidsforhold.arbeidsgiverNavn = ident
                         }
                     }
                 }
