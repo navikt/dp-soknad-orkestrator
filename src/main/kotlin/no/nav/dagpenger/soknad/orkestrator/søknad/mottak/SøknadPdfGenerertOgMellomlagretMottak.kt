@@ -50,7 +50,7 @@ internal class SøknadPdfGenerertOgMellomlagretMottak(
         meterRegistry: MeterRegistry,
     ) {
         val søknadId = packet["søknadId"].asUUID()
-        if (søknadId.toString() == "ad6e29ea-7eaa-42ae-9e4c-dcb3e8f2e7ae") return
+        if (søknadId.toString() == "b287f6c2-5a50-4b5b-9a53-eaad8f35d324") return
         val ident = packet["ident"].asString()
         withLoggingContext(
             "søknadId" to søknadId.toString(),
