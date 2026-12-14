@@ -12,4 +12,9 @@ class PersonaliaService(
             person = personService.hentPerson(fnr, subjectToken),
             kontonummer = kontonummerService.hentKontonummer(subjectToken).kontonummer,
         )
+
+    suspend fun hentPersonNavn(
+        fnr: String,
+        subjectToken: String,
+    ): PersonNavnDto = personService.hentPersonNavn(fnr, subjectToken)
 }

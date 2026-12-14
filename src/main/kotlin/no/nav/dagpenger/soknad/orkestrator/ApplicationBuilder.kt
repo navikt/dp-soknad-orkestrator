@@ -119,6 +119,7 @@ internal class ApplicationBuilder(
         ArbeidsforholdService(
             aaregKlient = aaregKlient,
             enhetsregisterKlient = enhetsregisterKlient,
+            personaliaService = personaliaService,
         )
 
     private val saksbehandlerBarnRepository = SaksbehandlerBarnRepositoryPostgres(dataSource)

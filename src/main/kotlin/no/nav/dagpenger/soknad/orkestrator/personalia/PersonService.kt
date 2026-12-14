@@ -42,4 +42,35 @@ class PersonService(
             throw e
         }
     }
+
+    suspend fun hentPersonNavn(
+        fnr: String,
+        subjectToken: String,
+    ): PersonNavnDto {
+        try {
+            val person =
+                personOppslag.hentPerson(
+                    fnr,
+                    mapOf(
+                        Authorization to "Bearer ${tokenProvider.invoke(subjectToken)}",
+                        "behandlingsnummer" to "B286",
+                    ),
+                )
+
+            return PersonNavnDto(
+                fornavn = person.fornavn,
+                mellomnavn = person.mellomnavn ?: "",
+                etternavn = person.etternavn,
+            )
+        } catch (e: Exception) {
+            sikkerLogg.error(e) { "Feil under utehenting av person med fnr $fnr fra PDL." }
+            throw e
+        }
+    }
 }
+
+data class PersonNavnDto(
+    val fornavn: String,
+    val mellomnavn: String,
+    val etternavn: String,
+)
