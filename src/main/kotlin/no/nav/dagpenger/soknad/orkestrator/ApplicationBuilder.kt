@@ -13,9 +13,11 @@ import no.nav.dagpenger.soknad.orkestrator.Configuration.azureAdClient
 import no.nav.dagpenger.soknad.orkestrator.Configuration.tokenXClient
 import no.nav.dagpenger.soknad.orkestrator.PostgresDataSourceBuilder.dataSource
 import no.nav.dagpenger.soknad.orkestrator.PostgresDataSourceBuilder.runMigration
+import no.nav.dagpenger.soknad.orkestrator.api.auth.Auditlogg
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAd
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAdMaskin
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.tokenX
+import no.nav.dagpenger.soknad.orkestrator.api.auth.SaksbehandlerTilgang
 import no.nav.dagpenger.soknad.orkestrator.api.rotApi
 import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.AaregKlient
 import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.ArbeidsforholdService
@@ -37,6 +39,7 @@ import no.nav.dagpenger.soknad.orkestrator.personalia.PersonaliaService
 import no.nav.dagpenger.soknad.orkestrator.personalia.personaliaApi
 import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.db.QuizOpplysningRepositoryPostgres
 import no.nav.dagpenger.soknad.orkestrator.saf.SafKlient
+import no.nav.dagpenger.soknad.orkestrator.søknad.ManuellSøknadService
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadService
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadPersonaliaRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
@@ -50,6 +53,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.mottak.SøknadPdfOgVedleggJou
 import no.nav.dagpenger.soknad.orkestrator.søknad.mottak.SøknadSlettetMottak
 import no.nav.dagpenger.soknad.orkestrator.søknad.mottak.SøknadsbehandlingFerdigMottak
 import no.nav.dagpenger.soknad.orkestrator.søknad.pdf.PdfPayloadService
+import no.nav.dagpenger.soknad.orkestrator.søknad.saksbehandlerSøknadApi
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonService
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.seksjonApi
@@ -105,6 +109,20 @@ internal class ApplicationBuilder(
                     ).access_token ?: throw RuntimeException("Kunne ikke hente token")
             },
         )
+
+    // Manuell registrering av papirsøknad (saksbehandler). Personoppslag for vilkårlig ident gjøres med maskintoken,
+    // samme mønster som BarnService. Tilgang til personen sjekkes i SaksbehandlerTilgang (🔴 rød sone, stub).
+    private val manuellSøknadService = ManuellSøknadService(søknadRepository, søknadService)
+    private val saksbehandlerPersonService =
+        PersonService(
+            personOppslag = createPersonOppslag(url = Configuration.pdlApiUrl),
+            tokenProvider = { _ ->
+                azureAdClient
+                    .clientCredentials(
+                        scope = Configuration.pdlApiSystemScope,
+                    ).access_token ?: throw RuntimeException("Kunne ikke hente token")
+            },
+        )
     private val aaregKlient: AaregKlient =
         AaregKlient(
             aaregUrl = Configuration.aaregUrl,
@@ -149,6 +167,15 @@ internal class ApplicationBuilder(
                         seksjonApi(seksjonService)
                         personaliaApi(personaliaService)
                         barnApi(barnService)
+                        saksbehandlerSøknadApi(
+                            manuellSøknadService = manuellSøknadService,
+                            søknadService = søknadService,
+                            seksjonService = seksjonService,
+                            personService = saksbehandlerPersonService,
+                            barnService = barnService,
+                            tilgang = SaksbehandlerTilgang(),
+                            auditlogg = Auditlogg(),
+                        )
                         landApi()
                         behovApi(SynkronBehovløser(quizOpplysningRepositoryPostgres, seksjonRepository, søknadRepository))
                     }
@@ -156,6 +183,7 @@ internal class ApplicationBuilder(
             ).also { rapidsConnection ->
                 søknadService.setRapidsConnection(rapidsConnection)
                 seksjonService.setRapidsConnection(rapidsConnection)
+                manuellSøknadService.setRapidsConnection(rapidsConnection)
                 MeldingOmSøknadKlarTilJournalføringMottak(
                     rapidsConnection,
                     søknadRepository,

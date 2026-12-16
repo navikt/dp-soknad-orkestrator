@@ -3,6 +3,7 @@ package no.nav.dagpenger.soknad.orkestrator.søknad
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -13,6 +14,7 @@ import io.ktor.http.ContentType.Application.Json
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
 import io.ktor.http.HttpStatusCode.Companion.Created
+import io.ktor.http.HttpStatusCode.Companion.Forbidden
 import io.ktor.http.HttpStatusCode.Companion.InternalServerError
 import io.ktor.http.HttpStatusCode.Companion.NotFound
 import io.ktor.http.HttpStatusCode.Companion.OK
@@ -24,6 +26,7 @@ import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.jwt.jwt
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.tokenX
 import no.nav.dagpenger.soknad.orkestrator.config.objectMapper
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonService
@@ -509,6 +512,42 @@ class SøknadApiTest {
 
             response.status shouldBe BadRequest
             response.body() as String shouldContain "Kunne ikke parse søknadId parameter ikke-en-uuid til UUID"
+        }
+    }
+
+    @Test
+    fun `tokenX-søknadsrutene gir ikke tilgang til manuelt registrerte søknader`() {
+        // given
+        val søknadId = randomUUID()
+        every { søknadService.erManuellSøknad(søknadId) } returns true
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModuleFunction) {
+            // when
+            val auth: HttpRequestBuilder.() -> Unit = {
+                header(HttpHeaders.Authorization, "Bearer $testTokenXToken")
+            }
+            val sendInn = client.post("/soknad/$søknadId", auth)
+            val slett = client.delete("/soknad/$søknadId", auth)
+            val progress = client.get("/soknad/$søknadId/progress", auth)
+            val dokumentasjonskrav = client.get("/soknad/$søknadId/dokumentasjonskrav", auth)
+            val sistOppdatert = client.get("/soknad/$søknadId/sistoppdatert", auth)
+            val personalia =
+                client.put("/soknad/$søknadId/personalia") {
+                    auth()
+                    contentType(Json)
+                    setBody(PutSøknadPersonaliaRequestBody(fornavn = "fornavn", etternavn = "etternavn", alder = "26"))
+                }
+
+            // then
+            sendInn.status shouldBe Forbidden
+            slett.status shouldBe Forbidden
+            progress.status shouldBe Forbidden
+            dokumentasjonskrav.status shouldBe Forbidden
+            sistOppdatert.status shouldBe Forbidden
+            personalia.status shouldBe Forbidden
+            verify(exactly = 0) { søknadService.sendInn(any(), any()) }
+            verify(exactly = 0) { søknadService.slettSøknadOgInkrementerMetrikk(any(), any(), any()) }
+            verify(exactly = 0) { søknadService.lagrePersonalia(any()) }
         }
     }
 }

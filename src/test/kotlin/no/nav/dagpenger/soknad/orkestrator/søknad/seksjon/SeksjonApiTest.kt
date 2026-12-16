@@ -10,6 +10,7 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
+import io.ktor.http.HttpStatusCode.Companion.Forbidden
 import io.ktor.http.HttpStatusCode.Companion.InternalServerError
 import io.ktor.http.HttpStatusCode.Companion.NotFound
 import io.ktor.http.HttpStatusCode.Companion.OK
@@ -21,7 +22,9 @@ import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.jwt.jwt
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.tokenX
+import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadService
 import no.nav.dagpenger.soknad.orkestrator.utils.TestApplication.testTokenXToken
 import no.nav.dagpenger.soknad.orkestrator.utils.TestApplication.withMockAuthServerAndTestApplication
 import kotlin.test.Test
@@ -364,6 +367,39 @@ class SeksjonApiTest {
                 }
 
             response.status shouldBe BadRequest
+        }
+    }
+
+    @Test
+    fun `tokenX-seksjonsrutene gir ikke tilgang til manuelt registrerte søknader`() {
+        // given
+        val søknadId = "e857fa6d-b004-4e11-84df-ed7a17801ff7"
+        val søknadService = mockk<SøknadService>(relaxed = true)
+        every { seksjonService.søknadService } returns søknadService
+        every { søknadService.erManuellSøknad(any()) } returns true
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModuleFunction) {
+            // when
+            val hentSeksjon =
+                client.get("/seksjon/$søknadId/din-situasjon") {
+                    header(HttpHeaders.Authorization, "Bearer $testTokenXToken")
+                }
+            val hentAlle =
+                client.get("/seksjon/$søknadId") {
+                    header(HttpHeaders.Authorization, "Bearer $testTokenXToken")
+                }
+            val lagre =
+                client.put("/seksjon/$søknadId/din-situasjon") {
+                    header(HttpHeaders.Authorization, "Bearer $testTokenXToken")
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"seksjon": "{}", "pdfGrunnlag": "{}"}""")
+                }
+
+            // then
+            hentSeksjon.status shouldBe Forbidden
+            hentAlle.status shouldBe Forbidden
+            lagre.status shouldBe Forbidden
+            verify(exactly = 0) { seksjonService.lagre(any(), any(), any(), any(), any(), any()) }
         }
     }
 }

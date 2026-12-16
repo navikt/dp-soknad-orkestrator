@@ -1,0 +1,132 @@
+package no.nav.dagpenger.soknad.orkestrator.søknad
+
+import com.github.navikt.tbd_libs.rapids_and_rivers_api.RapidsConnection
+import io.github.oshai.kotlinlogging.KotlinLogging
+import no.nav.dagpenger.soknad.orkestrator.metrikker.SøknadMetrikker
+import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
+import no.nav.dagpenger.soknad.orkestrator.søknad.melding.MeldingOmManuellSøknadRegistrert
+import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * Manuell registrering av papirsøknader som allerede er journalført.
+ * Saksbehandler fyller ut søknaden med de vanlige søknads- og seksjonstjenestene,
+ * men innsendingen hopper over PDF og journalføring.
+ */
+class ManuellSøknadService(
+    private val søknadRepository: SøknadRepository,
+    private val søknadService: SøknadService,
+) {
+    private companion object {
+        private val logg = KotlinLogging.logger {}
+        private val sikkerlogg = KotlinLogging.logger("tjenestekall.ManuellSøknadService")
+        private const val UNIQUE_VIOLATION = "23505"
+    }
+
+    private lateinit var rapidsConnection: RapidsConnection
+
+    fun setRapidsConnection(rapidsConnection: RapidsConnection) {
+        this.rapidsConnection = rapidsConnection
+    }
+
+    fun opprett(
+        ident: String,
+        mottattDato: LocalDate,
+        journalpostId: String,
+        opprettetAv: String,
+    ): UUID {
+        if (søknadRepository.journalpostErKobletTilSøknad(journalpostId)) {
+            throw JournalpostErAlleredeKobletTilSøknad(journalpostId)
+        }
+
+        val søknadId =
+            try {
+                søknadRepository.opprett(
+                    Søknad(
+                        ident = ident,
+                        tilstand = Tilstand.PÅBEGYNT,
+                        journalpostId = journalpostId,
+                        kilde = Kilde.MANUELL,
+                        opprettetAv = opprettetAv,
+                        mottattDato = mottattDato,
+                    ),
+                )
+            } catch (e: ExposedSQLException) {
+                // Unik indeks på journalpost_id for manuelle søknader fanger samtidige opprettelser
+                if (e.sqlState == UNIQUE_VIOLATION) throw JournalpostErAlleredeKobletTilSøknad(journalpostId)
+                throw e
+            }
+
+        logg.info { "Opprettet manuell søknad $søknadId for journalpost $journalpostId" }
+        sikkerlogg.info { "Opprettet manuell søknad $søknadId for journalpost $journalpostId og ident $ident av $opprettetAv" }
+
+        return søknadId
+    }
+
+    fun hent(søknadId: UUID): Søknad? = søknadRepository.hent(søknadId)
+
+    /**
+     * Sletter en påbegynt manuell søknad uten å publisere søknad_slettet eller søknad_endret_tilstand.
+     * Innbygger har aldri sett søknaden og skal ikke merke noe. Returnerer false hvis søknaden ikke er påbegynt.
+     */
+    fun slett(søknad: Søknad): Boolean {
+        require(søknad.kilde == Kilde.MANUELL) { "Søknad ${søknad.søknadId} er ikke manuelt registrert" }
+        if (søknad.tilstand != Tilstand.PÅBEGYNT) {
+            logg.warn { "Manuell søknad ${søknad.søknadId} er i tilstand ${søknad.tilstand}, og skal ikke slettes" }
+            return false
+        }
+        søknadRepository.slett(søknad.søknadId, søknad.ident)
+        SøknadMetrikker.slettet.labelValues("manuell").inc()
+        logg.info { "Slettet manuell søknad ${søknad.søknadId}" }
+        return true
+    }
+
+    fun sendInn(søknad: Søknad) {
+        require(søknad.kilde == Kilde.MANUELL) { "Søknad ${søknad.søknadId} er ikke manuelt registrert" }
+        if (søknad.tilstand != Tilstand.PÅBEGYNT) {
+            throw ManuellSøknadKanIkkeSendesInn(søknad.søknadId, søknad.tilstand)
+        }
+
+        val journalpostId = requireNotNull(søknad.journalpostId) { "Manuell søknad ${søknad.søknadId} mangler journalpostId" }
+        val mottattDato = requireNotNull(søknad.mottattDato) { "Manuell søknad ${søknad.søknadId} mangler mottattDato" }
+        val opprettetAv = requireNotNull(søknad.opprettetAv) { "Manuell søknad ${søknad.søknadId} mangler opprettetAv" }
+
+        // Regnes ut før tilstanden endres, slik at en ufullstendig søknad ikke blir stående som journalført.
+        val skjemakode = søknadService.finnSkjemaKode(søknad.ident, søknad.søknadId)
+
+        val oppdatert =
+            søknadRepository.markerManuellSøknadSomJournalført(
+                søknadId = søknad.søknadId,
+                journalpostId = journalpostId,
+                innsendtTidspunkt = mottattDato.atStartOfDay(),
+            )
+        if (!oppdatert) throw ManuellSøknadKanIkkeSendesInn(søknad.søknadId, søknad.tilstand)
+
+        val melding =
+            MeldingOmManuellSøknadRegistrert(
+                søknadId = søknad.søknadId,
+                ident = søknad.ident,
+                journalpostId = journalpostId,
+                mottattDato = mottattDato,
+                skjemakode = skjemakode,
+                opprettetAv = opprettetAv,
+            )
+        rapidsConnection.publish(søknad.ident, melding.asMessage().toJson())
+        SøknadMetrikker.mottatt.labelValues("manuell").inc()
+
+        logg.info { "Publiserte ${MeldingOmManuellSøknadRegistrert.EVENT_NAME} for søknad ${søknad.søknadId}" }
+        sikkerlogg.info {
+            "Publiserte ${MeldingOmManuellSøknadRegistrert.EVENT_NAME} for søknad ${søknad.søknadId} og ident ${søknad.ident}"
+        }
+    }
+}
+
+class JournalpostErAlleredeKobletTilSøknad(
+    journalpostId: String,
+) : RuntimeException("Journalpost $journalpostId er allerede koblet til en søknad")
+
+class ManuellSøknadKanIkkeSendesInn(
+    søknadId: UUID,
+    tilstand: Tilstand,
+) : RuntimeException("Manuell søknad $søknadId kan ikke sendes inn i tilstand $tilstand")

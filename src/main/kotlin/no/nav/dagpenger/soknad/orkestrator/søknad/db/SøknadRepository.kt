@@ -2,6 +2,7 @@ package no.nav.dagpenger.soknad.orkestrator.søknad.db
 
 import no.nav.dagpenger.soknad.orkestrator.config.objectMapper
 import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.db.QuizOpplysningRepository
+import no.nav.dagpenger.soknad.orkestrator.søknad.Kilde
 import no.nav.dagpenger.soknad.orkestrator.søknad.Søknad
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadForIdent
 import no.nav.dagpenger.soknad.orkestrator.søknad.Tilstand
@@ -23,8 +24,10 @@ import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.stringLiteral
+import org.jetbrains.exposed.v1.javatime.date
 import org.jetbrains.exposed.v1.javatime.dateTimeLiteral
 import org.jetbrains.exposed.v1.javatime.datetime
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -38,6 +41,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.upsert
 import org.jetbrains.exposed.v1.json.jsonb
 import tools.jackson.databind.JsonNode
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalDateTime.now
 import java.util.UUID
@@ -73,7 +77,56 @@ class SøknadRepository(
                 it[søknadId] = søknad.søknadId
                 it[ident] = søknad.ident
                 it[tilstand] = søknad.tilstand.name
+                it[kilde] = søknad.kilde.name
+                it[opprettetAv] = søknad.opprettetAv
+                it[mottattDato] = søknad.mottattDato
+                søknad.journalpostId?.let { journalpostId -> it[SøknadTabell.journalpostId] = journalpostId }
             }[SøknadTabell.søknadId]
+        }
+
+    fun hentKilde(søknadId: UUID): Kilde? =
+        transaction {
+            SøknadTabell
+                .select(SøknadTabell.kilde)
+                .where { SøknadTabell.søknadId eq søknadId }
+                .map { Kilde.valueOf(it[SøknadTabell.kilde]) }
+                .firstOrNull()
+        }
+
+    /**
+     * Sjekker om journalposten allerede er koblet til en søknad, uansett kilde.
+     * Søknader som er slettet av systemet teller ikke, slik at papirsøknaden kan registreres på nytt.
+     */
+    fun journalpostErKobletTilSøknad(journalpostId: String): Boolean =
+        transaction {
+            SøknadTabell
+                .select(SøknadTabell.søknadId)
+                .where { SøknadTabell.journalpostId eq journalpostId }
+                .andWhere { tilstand neq SLETTET_AV_SYSTEM.name }
+                .limit(1)
+                .any()
+        }
+
+    /**
+     * Markerer en manuelt registrert søknad som journalført uten PDF og journalføring.
+     * Papirsøknaden er allerede journalført, så journalpostId er kjent fra opprettelsen.
+     * Returnerer false hvis søknaden ikke er en påbegynt manuell søknad, for eksempel ved dobbel innsending.
+     */
+    fun markerManuellSøknadSomJournalført(
+        søknadId: UUID,
+        journalpostId: String,
+        innsendtTidspunkt: LocalDateTime,
+    ): Boolean =
+        transaction {
+            SøknadTabell.update({
+                (SøknadTabell.søknadId eq søknadId) and
+                    (SøknadTabell.kilde eq Kilde.MANUELL.name) and
+                    (tilstand eq PÅBEGYNT.name)
+            }) {
+                it[SøknadTabell.journalpostId] = journalpostId
+                it[SøknadTabell.innsendtTidspunkt] = innsendtTidspunkt
+                it[tilstand] = JOURNALFØRT.name
+            } == 1
         }
 
     fun hent(søknadId: UUID): Søknad? =
@@ -240,7 +293,11 @@ class SøknadRepository(
                                 )
                             )
                     )
-                }.map { mapToSøknad(it) }
+                }
+                // Manuelt registrerte papirsøknader slettes ikke automatisk. Sletting sender hendelser
+                // som når innbygger, og utkastet tilhører saksbehandler.
+                .andWhere { SøknadTabell.kilde neq Kilde.MANUELL.name }
+                .map { mapToSøknad(it) }
                 .toList()
         }
 
@@ -255,6 +312,9 @@ class SøknadRepository(
             journalpostId = resultRow[journalpostId],
             journalførtTidspunkt = resultRow[SøknadTabell.journalførtTidspunkt],
             slettetTidspunkt = resultRow[SøknadTabell.slettetTidspunkt],
+            kilde = Kilde.valueOf(resultRow[SøknadTabell.kilde]),
+            opprettetAv = resultRow[SøknadTabell.opprettetAv],
+            mottattDato = resultRow[SøknadTabell.mottattDato],
         )
 
     fun hentSøknadIdFraJournalPostId(
@@ -266,6 +326,10 @@ class SøknadRepository(
                 .select(SøknadTabell.søknadId)
                 .where { SøknadTabell.journalpostId eq journalpostId }
                 .andWhere { SøknadTabell.ident eq ident }
+                // Manuelle søknader får journalpostId (papirsøknadens) allerede ved opprettelse.
+                // De skal bare bli funnet etter at saksbehandler har sendt dem inn (JOURNALFØRT).
+                // Digitale søknader påvirkes ikke.
+                .andWhere { (SøknadTabell.kilde neq Kilde.MANUELL.name) or (tilstand eq JOURNALFØRT.name) }
                 .map { it[SøknadTabell.søknadId] }
                 .firstOrNull()
         }
@@ -314,6 +378,8 @@ class SøknadRepository(
                     SøknadStatusTabell.førteTil,
                 ).where { SøknadTabell.ident eq ident }
                 .andWhere { SøknadTabell.søknadId eq SeksjonV2Tabell.søknadId }
+                // Manuelt registrerte papirsøknader skal ikke vises for innbygger
+                .andWhere { SøknadTabell.kilde neq Kilde.MANUELL.name }
                 .orderBy(SøknadStatusTabell.id, SortOrder.DESC)
                 .distinctBy { it[SøknadTabell.søknadId] }
                 .map {
@@ -338,6 +404,9 @@ object SøknadTabell : IntIdTable("soknad") {
     val journalpostId: Column<String> = varchar("journalpost_id", 32)
     val journalførtTidspunkt: Column<LocalDateTime> = datetime("journalfort_tidspunkt")
     val slettetTidspunkt: Column<LocalDateTime> = datetime("slettet_tidspunkt")
+    val kilde: Column<String> = text("kilde").default(Kilde.DIGITAL.name)
+    val opprettetAv: Column<String?> = text("opprettet_av").nullable()
+    val mottattDato: Column<LocalDate?> = date("mottatt_dato").nullable()
 }
 
 object SøknadDataTabell : IntIdTable("soknad_data") {

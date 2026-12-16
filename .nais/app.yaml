@@ -91,6 +91,7 @@ spec:
         - application: dp-saksbehandling-frontend
         - application: dp-mine-dagpenger-frontend
         - application: dp-permittering-statistikk
+        - application: dp-brukerdialog-saksbehandler
         {{#if wonderwalled}}
         - application: tokenx-token-generator
           namespace: nais

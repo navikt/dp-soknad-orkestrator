@@ -37,6 +37,8 @@ class SøknadService(
 
     fun søknadFinnes(søknadId: UUID) = søknadRepository.hent(søknadId) != null
 
+    fun erManuellSøknad(søknadId: UUID) = søknadRepository.hentKilde(søknadId) == Kilde.MANUELL
+
     fun publiserMeldingOmSøknadInnsendt(
         søknadId: UUID,
         ident: String,

@@ -52,8 +52,197 @@ paths:
           description: Mangler eller ugyldig app-token
         '404':
           description: Søknaden finnes ikke, eller tilhører ikke oppgitt ident
+  /saksbehandler/soknad:
+    post:
+      summary: Opprett manuell søknad for en papirsøknad som allerede er journalført
+      description: |
+        Krever Entra ID-token for saksbehandler (provider azureAd). Søknaden får kilde MANUELL.
+        Svarer med søknadId som tekst, på samme måte som POST /soknad.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManuellSoknadRequest'
+      responses:
+        '201':
+          description: Søknaden er opprettet. Body er søknadId.
+          content:
+            text/plain:
+              schema:
+                type: string
+                format: uuid
+        '400':
+          description: Ugyldig ident, mottattDato i fremtiden eller tom journalpostId
+        '401':
+          description: Mangler eller ugyldig saksbehandlertoken
+        '403':
+          description: Saksbehandler har ikke tilgang til personen
+        '409':
+          description: journalpostId er allerede koblet til en søknad
+  /saksbehandler/soknad/{søknadId}:
+    parameters:
+      - $ref: '#/components/parameters/SoknadId'
+    get:
+      summary: Hent manuell søknad
+      responses:
+        '200':
+          description: Den manuelle søknaden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManuellSoknad'
+        '401':
+          description: Mangler eller ugyldig saksbehandlertoken
+        '403':
+          description: Søknaden er ikke manuell, eller saksbehandler har ikke tilgang til personen
+        '404':
+          description: Fant ikke søknaden
+    post:
+      summary: Send inn manuell søknad
+      description: |
+        Ingen PDF og ingen journalføring. Søknaden markeres som JOURNALFØRT med papirsøknadens journalpostId
+        og innsendt tidspunkt lik mottattDato ved midnatt. Publiserer hendelsen manuell_søknad_registrert.
+      responses:
+        '200':
+          description: Søknaden er sendt inn
+        '401':
+          description: Mangler eller ugyldig saksbehandlertoken
+        '403':
+          description: Søknaden er ikke manuell, eller saksbehandler har ikke tilgang til personen
+        '404':
+          description: Fant ikke søknaden
+        '409':
+          description: Søknaden er ikke i tilstand PÅBEGYNT
+    delete:
+      summary: Slett påbegynt manuell søknad
+      responses:
+        '200':
+          description: Søknaden er slettet
+        '403':
+          description: Søknaden er ikke manuell, eller saksbehandler har ikke tilgang til personen
+  /saksbehandler/soknad/{søknadId}/progress:
+    parameters:
+      - $ref: '#/components/parameters/SoknadId'
+    get:
+      summary: Hent id-ene til lagrede seksjoner. Samme format som GET /soknad/{søknadId}/progress
+      responses:
+        '200':
+          description: Lagrede seksjoner
+        '404':
+          description: Ingen lagrede seksjoner
+  /saksbehandler/soknad/{søknadId}/personalia:
+    parameters:
+      - $ref: '#/components/parameters/SoknadId'
+    get:
+      summary: Hent personalia for personen søknaden gjelder. Samme format som GET /personalia
+      description: Kontonummer er alltid null. Saksbehandler fyller det inn fra papirsøknaden.
+      responses:
+        '200':
+          description: Personalia
+    put:
+      summary: Lagre personalia på søknaden. Samme body som PUT /soknad/{søknadId}/personalia
+      responses:
+        '200':
+          description: Personalia er lagret
+  /saksbehandler/soknad/{søknadId}/barn:
+    parameters:
+      - $ref: '#/components/parameters/SoknadId'
+    get:
+      summary: Hent barn for personen søknaden gjelder. Samme format som GET /barn
+      responses:
+        '200':
+          description: Barn fra PDL
+  /saksbehandler/soknad/{søknadId}/sistoppdatert:
+    parameters:
+      - $ref: '#/components/parameters/SoknadId'
+    get:
+      summary: Hent sist oppdatert-tidspunkt. Samme format som GET /soknad/{søknadId}/sistoppdatert
+      responses:
+        '200':
+          description: Sist oppdatert-tidspunkt
+        '404':
+          description: Fant ikke tidspunktet
+  /saksbehandler/seksjon/{søknadId}:
+    parameters:
+      - $ref: '#/components/parameters/SoknadId'
+    get:
+      summary: Hent alle seksjonssvar. Samme format som GET /seksjon/{søknadId}
+      responses:
+        '200':
+          description: Alle seksjonssvar
+        '404':
+          description: Fant ingen seksjoner
+  /saksbehandler/seksjon/{søknadId}/{seksjonId}:
+    parameters:
+      - $ref: '#/components/parameters/SoknadId'
+      - name: seksjonId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Hent seksjonssvar. Samme format som GET /seksjon/{søknadId}/{seksjonId}
+      responses:
+        '200':
+          description: Seksjonssvar og dokumentasjonskrav
+        '404':
+          description: Fant ikke seksjonen
+    put:
+      summary: Lagre seksjonssvar. Samme body som PUT /seksjon/{søknadId}/{seksjonId}
+      responses:
+        '200':
+          description: Seksjonen er lagret
 components:
+  parameters:
+    SoknadId:
+      name: søknadId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
+    ManuellSoknadRequest:
+      type: object
+      properties:
+        ident:
+          type: string
+          description: Fødselsnummer eller D-nummer (11 siffer) for personen søknaden gjelder
+          example: '12345678910'
+        mottattDato:
+          type: string
+          format: date
+          description: Datoen papirsøknaden ble mottatt. Kan ikke være i fremtiden.
+        journalpostId:
+          type: string
+          description: Journalposten papirsøknaden allerede er journalført på
+      required:
+        - ident
+        - mottattDato
+        - journalpostId
+    ManuellSoknad:
+      type: object
+      properties:
+        søknadId:
+          type: string
+          format: uuid
+        ident:
+          type: string
+        mottattDato:
+          type: string
+          format: date
+        journalpostId:
+          type: string
+        tilstand:
+          type: string
+          description: PÅBEGYNT, INNSENDT, JOURNALFØRT eller SLETTET_AV_SYSTEM
+      required:
+        - søknadId
+        - ident
+        - mottattDato
+        - journalpostId
+        - tilstand
     BehovNavn:
       type: string
       enum:

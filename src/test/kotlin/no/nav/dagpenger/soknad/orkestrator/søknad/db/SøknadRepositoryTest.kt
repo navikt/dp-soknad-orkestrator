@@ -16,6 +16,7 @@ import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.datatyper.Boolsk
 import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.datatyper.Tekst
 import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.db.QuizOpplysningRepository
 import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.db.QuizOpplysningRepositoryPostgres
+import no.nav.dagpenger.soknad.orkestrator.søknad.Kilde
 import no.nav.dagpenger.soknad.orkestrator.søknad.Status
 import no.nav.dagpenger.soknad.orkestrator.søknad.Søknad
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadStatus
@@ -29,6 +30,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalDateTime.now
 import java.util.UUID
@@ -500,6 +502,32 @@ class SøknadRepositoryTest {
         søknader[0].søknadId shouldBe søknadId
         søknader[0].status shouldBe INNSENDT.name
         søknader[0].innsendtTimestamp shouldBe innsendtTidspunkt
+    }
+
+    @Test
+    fun `hentSoknaderForIdent returnerer ikke manuelt registrerte søknader`() {
+        // given
+        val digitalSøknadId = randomUUID()
+        val manuellSøknadId = randomUUID()
+        søknadRepository.opprett(Søknad(digitalSøknadId, ident))
+        søknadRepository.opprett(
+            Søknad(
+                manuellSøknadId,
+                ident,
+                journalpostId = "598116231",
+                kilde = Kilde.MANUELL,
+                opprettetAv = "Z123456",
+                mottattDato = LocalDate.of(2026, 1, 15),
+            ),
+        )
+        seksjonRepository.lagre(digitalSøknadId, ident, "seksjon-id", "{}", null, "{}")
+        seksjonRepository.lagre(manuellSøknadId, ident, "seksjon-id", "{}", null, "{}")
+
+        // when
+        val søknader = søknadRepository.hentSoknaderForIdent(ident)
+
+        // then
+        søknader.map { it.søknadId } shouldBe listOf(digitalSøknadId)
     }
 
     @Test

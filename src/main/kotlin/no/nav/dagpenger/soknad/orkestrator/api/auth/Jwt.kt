@@ -30,6 +30,17 @@ internal fun ApplicationRequest.jwt(): String =
 internal fun ApplicationCall.optionalIdent(): String? =
     requireNotNull(this.authentication.principal<JWTPrincipal>()).payload.claims["pid"]?.asString()
 
+internal fun ApplicationCall.navIdent(): String =
+    requireNotNull(
+        this.authentication
+            .principal<JWTPrincipal>()
+            ?.payload
+            ?.getClaim("NAVident")
+            ?.asString(),
+    ) {
+        "Token må inneholde NAVident for saksbehandler"
+    }
+
 internal fun ApplicationCall.issuer() =
     issuerFromString(
         this.authentication
