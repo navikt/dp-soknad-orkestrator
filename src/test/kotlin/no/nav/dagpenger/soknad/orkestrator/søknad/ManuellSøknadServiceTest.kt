@@ -1,8 +1,11 @@
 package no.nav.dagpenger.soknad.orkestrator.søknad
 
 import com.github.navikt.tbd_libs.rapids_and_rivers.test_support.TestRapid
+import com.github.navikt.tbd_libs.rapids_and_rivers_api.RapidsConnection
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
 import no.nav.dagpenger.soknad.orkestrator.db.Postgres.dataSource
 import no.nav.dagpenger.soknad.orkestrator.db.Postgres.withMigratedDb
 import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.db.QuizOpplysningRepositoryPostgres
@@ -22,13 +25,15 @@ class ManuellSøknadServiceTest {
     private val journalpostId = "598116231"
     private val mottattDato = LocalDate.of(2026, 1, 15)
     private val saksbehandler = "Z123456"
+    private val fagsakId = 123456789L
+    private lateinit var søknadService: SøknadService
 
     @BeforeTest
     fun setup() {
         withMigratedDb {
             søknadRepository = SøknadRepository(dataSource, QuizOpplysningRepositoryPostgres(dataSource))
             seksjonRepository = SeksjonRepository(dataSource, søknadRepository)
-            val søknadService =
+            søknadService =
                 SøknadService(
                     søknadRepository = søknadRepository,
                     søknadPersonaliaRepository = SøknadPersonaliaRepository(dataSource),
@@ -40,8 +45,11 @@ class ManuellSøknadServiceTest {
         testRapid.reset()
     }
 
-    private fun opprettOgFyllUt(): Søknad {
-        val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, saksbehandler)
+    private fun opprettOgFyllUt(
+        journalpostId: String = this.journalpostId,
+        opprettetAv: String = saksbehandler,
+    ): Søknad {
+        val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, opprettetAv)
         seksjonRepository.lagre(
             søknadId = søknadId,
             ident = ident,
@@ -62,7 +70,7 @@ class ManuellSøknadServiceTest {
     @Test
     fun `opprett lagrer manuell søknad med journalpostId, mottattDato og saksbehandler`() {
         // when
-        val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, saksbehandler)
+        val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, saksbehandler)
 
         // then
         val søknad = søknadRepository.hent(søknadId)!!
@@ -71,19 +79,57 @@ class ManuellSøknadServiceTest {
         søknad.journalpostId shouldBe journalpostId
         søknad.mottattDato shouldBe mottattDato
         søknad.opprettetAv shouldBe saksbehandler
+        søknad.fagsakId shouldBe fagsakId
         søknad.ident shouldBe ident
         testRapid.inspektør.size shouldBe 0
     }
 
     @Test
-    fun `opprett feiler når journalposten allerede er koblet til en søknad`() {
+    fun `opprett feiler med eksisterende søknadId når journalposten allerede er koblet til en manuell søknad`() {
         // given
-        manuellSøknadService.opprett(ident, mottattDato, journalpostId, saksbehandler)
+        val eksisterendeSøknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, saksbehandler)
 
-        // when / then
-        shouldThrow<JournalpostErAlleredeKobletTilSøknad> {
-            manuellSøknadService.opprett(ident, mottattDato, journalpostId, saksbehandler)
-        }
+        // when
+        val feil =
+            shouldThrow<JournalpostErAlleredeKobletTilSøknad> {
+                manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, saksbehandler)
+            }
+
+        // then
+        feil.søknadId shouldBe eksisterendeSøknadId
+    }
+
+    @Test
+    fun `opprett feiler uten søknadId når journalposten er koblet til en digital søknad`() {
+        // given
+        søknadRepository.opprett(Søknad(ident = ident, journalpostId = journalpostId))
+
+        // when
+        val feil =
+            shouldThrow<JournalpostErAlleredeKobletTilSøknad> {
+                manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, saksbehandler)
+            }
+
+        // then
+        feil.søknadId shouldBe null
+    }
+
+    @Test
+    fun `hentPåbegynteOpprettetAv returnerer bare saksbehandlerens påbegynte manuelle søknader, nyeste først`() {
+        // given
+        val eldste = opprettOgFyllUt(journalpostId = "1")
+        val innsendt = opprettOgFyllUt(journalpostId = "2")
+        manuellSøknadService.sendInn(innsendt)
+        val nyeste = opprettOgFyllUt(journalpostId = "3")
+        opprettOgFyllUt(journalpostId = "4", opprettetAv = "Z999999")
+        søknadRepository.opprett(Søknad(ident = ident))
+
+        // when
+        val søknader = manuellSøknadService.hentPåbegynteOpprettetAv(saksbehandler)
+
+        // then
+        søknader.map { it.søknadId } shouldBe listOf(nyeste.søknadId, eldste.søknadId)
+        søknader.forEach { it.fagsakId shouldBe fagsakId }
     }
 
     @Test
@@ -120,7 +166,33 @@ class ManuellSøknadServiceTest {
             this["mottattDato"].asString() shouldBe "2026-01-15"
             this["skjemakode"].asString() shouldBe "04-01.04"
             this["opprettetAv"].asString() shouldBe saksbehandler
+            this["fagsakId"].asLong() shouldBe fagsakId
         }
+    }
+
+    @Test
+    fun `sendInn lar søknaden stå som PÅBEGYNT når publisering feiler, slik at den kan sendes inn på nytt`() {
+        // given
+        val søknad = opprettOgFyllUt()
+        val feilendeRapid = mockk<RapidsConnection>()
+        every { feilendeRapid.publish(any(), any<String>()) } throws RuntimeException("Kafka er nede")
+        val serviceMedFeilendeRapid =
+            ManuellSøknadService(søknadRepository, søknadService).also { it.setRapidsConnection(feilendeRapid) }
+
+        // when
+        shouldThrow<RuntimeException> { serviceMedFeilendeRapid.sendInn(søknad) }
+
+        // then
+        val etterFeil = søknadRepository.hent(søknad.søknadId)!!
+        etterFeil.tilstand shouldBe Tilstand.PÅBEGYNT
+        etterFeil.innsendtTidspunkt shouldBe null
+
+        // when
+        manuellSøknadService.sendInn(etterFeil)
+
+        // then
+        søknadRepository.hent(søknad.søknadId)!!.tilstand shouldBe Tilstand.JOURNALFØRT
+        testRapid.inspektør.size shouldBe 1
     }
 
     @Test

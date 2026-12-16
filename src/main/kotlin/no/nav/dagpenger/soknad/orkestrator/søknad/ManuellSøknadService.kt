@@ -34,10 +34,11 @@ class ManuellSøknadService(
         ident: String,
         mottattDato: LocalDate,
         journalpostId: String,
+        fagsakId: Long,
         opprettetAv: String,
     ): UUID {
         if (søknadRepository.journalpostErKobletTilSøknad(journalpostId)) {
-            throw JournalpostErAlleredeKobletTilSøknad(journalpostId)
+            throw JournalpostErAlleredeKobletTilSøknad(journalpostId, eksisterendeManuellSøknadId(journalpostId))
         }
 
         val søknadId =
@@ -50,11 +51,14 @@ class ManuellSøknadService(
                         kilde = Kilde.MANUELL,
                         opprettetAv = opprettetAv,
                         mottattDato = mottattDato,
+                        fagsakId = fagsakId,
                     ),
                 )
             } catch (e: ExposedSQLException) {
                 // Unik indeks på journalpost_id for manuelle søknader fanger samtidige opprettelser
-                if (e.sqlState == UNIQUE_VIOLATION) throw JournalpostErAlleredeKobletTilSøknad(journalpostId)
+                if (e.sqlState == UNIQUE_VIOLATION) {
+                    throw JournalpostErAlleredeKobletTilSøknad(journalpostId, eksisterendeManuellSøknadId(journalpostId))
+                }
                 throw e
             }
 
@@ -64,7 +68,14 @@ class ManuellSøknadService(
         return søknadId
     }
 
+    // Null hvis journalposten er koblet til en digital søknad. Den skal ikke vises til saksbehandler her.
+    private fun eksisterendeManuellSøknadId(journalpostId: String): UUID? =
+        søknadRepository.hentAktivManuellSøknadIdForJournalpost(journalpostId)
+
     fun hent(søknadId: UUID): Søknad? = søknadRepository.hent(søknadId)
+
+    /** Påbegynte manuelle søknader som saksbehandleren selv har opprettet, nyeste først. */
+    fun hentPåbegynteOpprettetAv(navIdent: String): List<Søknad> = søknadRepository.hentPåbegynteManuelleSøknaderOpprettetAv(navIdent)
 
     /**
      * Sletter en påbegynt manuell søknad uten å publisere søknad_slettet eller søknad_endret_tilstand.
@@ -91,17 +102,10 @@ class ManuellSøknadService(
         val journalpostId = requireNotNull(søknad.journalpostId) { "Manuell søknad ${søknad.søknadId} mangler journalpostId" }
         val mottattDato = requireNotNull(søknad.mottattDato) { "Manuell søknad ${søknad.søknadId} mangler mottattDato" }
         val opprettetAv = requireNotNull(søknad.opprettetAv) { "Manuell søknad ${søknad.søknadId} mangler opprettetAv" }
+        val fagsakId = requireNotNull(søknad.fagsakId) { "Manuell søknad ${søknad.søknadId} mangler fagsakId" }
 
         // Regnes ut før tilstanden endres, slik at en ufullstendig søknad ikke blir stående som journalført.
         val skjemakode = søknadService.finnSkjemaKode(søknad.ident, søknad.søknadId)
-
-        val oppdatert =
-            søknadRepository.markerManuellSøknadSomJournalført(
-                søknadId = søknad.søknadId,
-                journalpostId = journalpostId,
-                innsendtTidspunkt = mottattDato.atStartOfDay(),
-            )
-        if (!oppdatert) throw ManuellSøknadKanIkkeSendesInn(søknad.søknadId, søknad.tilstand)
 
         val melding =
             MeldingOmManuellSøknadRegistrert(
@@ -111,8 +115,23 @@ class ManuellSøknadService(
                 mottattDato = mottattDato,
                 skjemakode = skjemakode,
                 opprettetAv = opprettetAv,
+                fagsakId = fagsakId,
             )
+        // Publiseres før søknaden låses, som i SøknadService.sendInn. Feiler publiseringen, står søknaden
+        // fortsatt som PÅBEGYNT og kan sendes inn på nytt. Mottakere må tåle at meldingen kommer mer enn én gang.
         rapidsConnection.publish(søknad.ident, melding.asMessage().toJson())
+
+        val oppdatert =
+            søknadRepository.markerManuellSøknadSomJournalført(
+                søknadId = søknad.søknadId,
+                journalpostId = journalpostId,
+                innsendtTidspunkt = mottattDato.atStartOfDay(),
+            )
+        if (!oppdatert) {
+            // Samtidig innsending: en annen forespørsel låste søknaden mellom sjekken over og nå.
+            logg.warn { "Manuell søknad ${søknad.søknadId} var ikke lenger påbegynt etter publisering" }
+            throw ManuellSøknadKanIkkeSendesInn(søknad.søknadId, søknad.tilstand)
+        }
         SøknadMetrikker.mottatt.labelValues("manuell").inc()
 
         logg.info { "Publiserte ${MeldingOmManuellSøknadRegistrert.EVENT_NAME} for søknad ${søknad.søknadId}" }
@@ -124,6 +143,8 @@ class ManuellSøknadService(
 
 class JournalpostErAlleredeKobletTilSøknad(
     journalpostId: String,
+    // Den eksisterende manuelle søknaden. Null hvis journalposten er koblet til en digital søknad.
+    val søknadId: UUID?,
 ) : RuntimeException("Journalpost $journalpostId er allerede koblet til en søknad")
 
 class ManuellSøknadKanIkkeSendesInn(

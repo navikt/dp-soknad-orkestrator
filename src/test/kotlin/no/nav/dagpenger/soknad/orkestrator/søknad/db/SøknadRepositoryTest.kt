@@ -505,6 +505,28 @@ class SøknadRepositoryTest {
     }
 
     @Test
+    fun `opprett og hent lagrer fagsakId for manuelle søknader og null for digitale`() {
+        // given
+        val digitalSøknadId = søknadRepository.opprett(Søknad(randomUUID(), ident))
+        val manuellSøknadId =
+            søknadRepository.opprett(
+                Søknad(
+                    randomUUID(),
+                    ident,
+                    journalpostId = "598116231",
+                    kilde = Kilde.MANUELL,
+                    opprettetAv = "Z123456",
+                    mottattDato = LocalDate.of(2026, 1, 15),
+                    fagsakId = 123456789L,
+                ),
+            )
+
+        // then
+        søknadRepository.hent(manuellSøknadId)!!.fagsakId shouldBe 123456789L
+        søknadRepository.hent(digitalSøknadId)!!.fagsakId shouldBe null
+    }
+
+    @Test
     fun `hentSoknaderForIdent returnerer ikke manuelt registrerte søknader`() {
         // given
         val digitalSøknadId = randomUUID()

@@ -11,6 +11,7 @@ class MeldingOmManuellSøknadRegistrert(
     private val mottattDato: LocalDate,
     private val skjemakode: String,
     private val opprettetAv: String,
+    private val fagsakId: Long,
 ) {
     fun asMessage(): JsonMessage =
         JsonMessage.newMessage(
@@ -23,6 +24,7 @@ class MeldingOmManuellSøknadRegistrert(
                     "mottattDato" to mottattDato.toString(),
                     "skjemakode" to skjemakode,
                     "opprettetAv" to opprettetAv,
+                    "fagsakId" to fagsakId,
                 ),
         )
 

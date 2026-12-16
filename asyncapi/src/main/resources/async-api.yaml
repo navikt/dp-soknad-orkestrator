@@ -51,11 +51,13 @@ channels:
         description: |
           Publiseres når en saksbehandler har registrert en papirsøknad manuelt og sendt den inn.
           Papirsøknaden er allerede journalført, så det lages ingen PDF og søknaden journalføres ikke på nytt.
-          Søknaden står i tilstand JOURNALFØRT med innsendt tidspunkt lik mottattDato ved midnatt. Nøkkel er ident.
+          Meldingen publiseres før søknaden settes til JOURNALFØRT (med innsendt tidspunkt lik mottattDato ved midnatt).
+          Feiler lagringen etterpå, kan saksbehandler sende inn på nytt, så samme søknadId kan komme mer enn én gang.
+          Nøkkel er ident.
         payload:
           type: object
           additionalProperties: false
-          required: ['@event_name', ident, søknadId, journalpostId, mottattDato, skjemakode, opprettetAv]
+          required: ['@event_name', ident, søknadId, journalpostId, mottattDato, skjemakode, opprettetAv, fagsakId]
           properties:
             '@event_name':
               type: string
@@ -81,6 +83,11 @@ channels:
             opprettetAv:
               type: string
               description: NAVident til saksbehandleren som registrerte søknaden
+            fagsakId:
+              type: integer
+              format: int64
+              minimum: 1
+              description: Fagsaken papirsøknaden hører til
 
 operations:
   publish:

@@ -80,6 +80,7 @@ class SøknadRepository(
                 it[kilde] = søknad.kilde.name
                 it[opprettetAv] = søknad.opprettetAv
                 it[mottattDato] = søknad.mottattDato
+                it[fagsakId] = søknad.fagsakId
                 søknad.journalpostId?.let { journalpostId -> it[SøknadTabell.journalpostId] = journalpostId }
             }[SøknadTabell.søknadId]
         }
@@ -105,6 +106,38 @@ class SøknadRepository(
                 .andWhere { tilstand neq SLETTET_AV_SYSTEM.name }
                 .limit(1)
                 .any()
+        }
+
+    /**
+     * Henter søknadId til den aktive (ikke slettede) manuelt registrerte søknaden som er koblet til journalposten.
+     * Unik indeks sørger for at det finnes maks én.
+     */
+    fun hentAktivManuellSøknadIdForJournalpost(journalpostId: String): UUID? =
+        transaction {
+            SøknadTabell
+                .select(SøknadTabell.søknadId)
+                .where { SøknadTabell.journalpostId eq journalpostId }
+                .andWhere { SøknadTabell.kilde eq Kilde.MANUELL.name }
+                .andWhere { tilstand neq SLETTET_AV_SYSTEM.name }
+                .map { it[SøknadTabell.søknadId] }
+                .firstOrNull()
+        }
+
+    /**
+     * Henter påbegynte manuelt registrerte søknader som saksbehandleren med [navIdent] har opprettet, nyeste først.
+     * Opplysninger fra quiz hentes ikke, siden manuelle søknader ikke har det.
+     */
+    fun hentPåbegynteManuelleSøknaderOpprettetAv(navIdent: String): List<Søknad> =
+        transaction {
+            SøknadTabell
+                .selectAll()
+                .where { SøknadTabell.opprettetAv eq navIdent }
+                .andWhere { SøknadTabell.kilde eq Kilde.MANUELL.name }
+                .andWhere { tilstand eq PÅBEGYNT.name }
+                // Sorterer på id (løpenummer) i stedet for opprettet. Exposed-defaulten for opprettet er now() regnet ut
+                // én gang ved oppstart, så den skiller ikke søknader opprettet i samme kjøring.
+                .orderBy(SøknadTabell.id, SortOrder.DESC)
+                .map { mapToSøknad(it, medOpplysninger = false) }
         }
 
     /**
@@ -301,21 +334,25 @@ class SøknadRepository(
                 .toList()
         }
 
-    private fun mapToSøknad(resultRow: ResultRow) =
-        Søknad(
-            søknadId = resultRow[SøknadTabell.søknadId],
-            ident = resultRow[SøknadTabell.ident],
-            tilstand = Tilstand.valueOf(resultRow[tilstand]),
-            opplysninger = quizOpplysningRepository.hentAlle(resultRow[SøknadTabell.søknadId]),
-            oppdatertTidspunkt = resultRow[SøknadTabell.oppdatertTidspunkt],
-            innsendtTidspunkt = resultRow[SøknadTabell.innsendtTidspunkt],
-            journalpostId = resultRow[journalpostId],
-            journalførtTidspunkt = resultRow[SøknadTabell.journalførtTidspunkt],
-            slettetTidspunkt = resultRow[SøknadTabell.slettetTidspunkt],
-            kilde = Kilde.valueOf(resultRow[SøknadTabell.kilde]),
-            opprettetAv = resultRow[SøknadTabell.opprettetAv],
-            mottattDato = resultRow[SøknadTabell.mottattDato],
-        )
+    private fun mapToSøknad(
+        resultRow: ResultRow,
+        medOpplysninger: Boolean = true,
+    ) = Søknad(
+        søknadId = resultRow[SøknadTabell.søknadId],
+        ident = resultRow[SøknadTabell.ident],
+        tilstand = Tilstand.valueOf(resultRow[tilstand]),
+        opplysninger =
+            if (medOpplysninger) quizOpplysningRepository.hentAlle(resultRow[SøknadTabell.søknadId]) else emptyList(),
+        oppdatertTidspunkt = resultRow[SøknadTabell.oppdatertTidspunkt],
+        innsendtTidspunkt = resultRow[SøknadTabell.innsendtTidspunkt],
+        journalpostId = resultRow[journalpostId],
+        journalførtTidspunkt = resultRow[SøknadTabell.journalførtTidspunkt],
+        slettetTidspunkt = resultRow[SøknadTabell.slettetTidspunkt],
+        kilde = Kilde.valueOf(resultRow[SøknadTabell.kilde]),
+        opprettetAv = resultRow[SøknadTabell.opprettetAv],
+        mottattDato = resultRow[SøknadTabell.mottattDato],
+        fagsakId = resultRow[SøknadTabell.fagsakId],
+    )
 
     fun hentSøknadIdFraJournalPostId(
         journalpostId: String,
@@ -407,6 +444,7 @@ object SøknadTabell : IntIdTable("soknad") {
     val kilde: Column<String> = text("kilde").default(Kilde.DIGITAL.name)
     val opprettetAv: Column<String?> = text("opprettet_av").nullable()
     val mottattDato: Column<LocalDate?> = date("mottatt_dato").nullable()
+    val fagsakId: Column<Long?> = long("fagsak_id").nullable()
 }
 
 object SøknadDataTabell : IntIdTable("soknad_data") {

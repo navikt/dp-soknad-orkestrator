@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import no.nav.dagpenger.pdl.PersonOppslagBolk
 import no.nav.dagpenger.soknad.orkestrator.utils.PdlTestUtil
 import org.junit.jupiter.api.Test
+import java.time.LocalDate
 import java.time.LocalDate.now
 
 class BarnServiceTest {
@@ -53,6 +54,53 @@ class BarnServiceTest {
             }
         }
     }
+
+    @Test
+    fun `hentBarn med påDato tar med barn som var under 18 år på datoen, selv om de er over 18 i dag`() {
+        // given
+        val påDato = LocalDate.of(2026, 1, 15)
+        val fyller18DagenEtter = barn(fornavn = "fyller18DagenEtter", fødselsdato = LocalDate.of(2008, 1, 16), alder = 18)
+        val fyller18PåDatoen = barn(fornavn = "fyller18PåDatoen", fødselsdato = LocalDate.of(2008, 1, 15), alder = 18)
+        val under18 = barn(fornavn = "under18", fødselsdato = LocalDate.of(2015, 6, 1), alder = 11)
+        coEvery { personOppslagBolk.hentBarn(any(), any()) } returns listOf(fyller18DagenEtter, fyller18PåDatoen, under18)
+
+        runBlocking {
+            // when
+            val barn = barnService.hentBarn("24225505906", påDato = påDato)
+
+            // then
+            barn.map { it.fornavn } shouldBe listOf("fyller18DagenEtter", "under18")
+        }
+    }
+
+    @Test
+    fun `hentBarn uten påDato filtrerer på alder i dag`() {
+        // given
+        val over18IDag = barn(fornavn = "over18IDag", fødselsdato = LocalDate.of(2008, 1, 16), alder = 18)
+        val under18IDag = barn(fornavn = "under18IDag", fødselsdato = LocalDate.of(2015, 6, 1), alder = 11)
+        coEvery { personOppslagBolk.hentBarn(any(), any()) } returns listOf(over18IDag, under18IDag)
+
+        runBlocking {
+            // when
+            val barn = barnService.hentBarn("24225505906")
+
+            // then
+            barn.map { it.fornavn } shouldBe listOf("under18IDag")
+        }
+    }
+
+    private fun barn(
+        fornavn: String,
+        fødselsdato: LocalDate,
+        alder: Long,
+    ) = PdlTestUtil().lagPdlPerson(
+        fornavn = fornavn,
+        mellomnavn = "",
+        etternavn = "etternavn",
+        fodselsdato = fødselsdato,
+        alder = alder,
+        fodseslnummer = "24225505906",
+    )
 
     @Test
     fun `hentBarn kaster exception hvis kall mot PDL feiler`() {

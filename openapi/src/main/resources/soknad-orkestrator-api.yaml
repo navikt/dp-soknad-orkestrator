@@ -53,6 +53,22 @@ paths:
         '404':
           description: Søknaden finnes ikke, eller tilhører ikke oppgitt ident
   /saksbehandler/soknad:
+    get:
+      summary: Hent saksbehandlers egne påbegynte manuelle søknader
+      description: |
+        Krever Entra ID-token for saksbehandler (provider azureAd). Returnerer manuelle søknader i tilstand PÅBEGYNT
+        som er opprettet av innlogget saksbehandler (NAVident i tokenet), nyeste først. Tom liste hvis ingen.
+      responses:
+        '200':
+          description: Påbegynte manuelle søknader opprettet av saksbehandleren
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManuellSoknad'
+        '401':
+          description: Mangler eller ugyldig saksbehandlertoken
     post:
       summary: Opprett manuell søknad for en papirsøknad som allerede er journalført
       description: |
@@ -73,13 +89,19 @@ paths:
                 type: string
                 format: uuid
         '400':
-          description: Ugyldig ident, mottattDato i fremtiden eller tom journalpostId
+          description: Ugyldig ident, mottattDato i fremtiden, tom journalpostId eller fagsakId som ikke er større enn 0
         '401':
           description: Mangler eller ugyldig saksbehandlertoken
         '403':
           description: Saksbehandler har ikke tilgang til personen
         '409':
-          description: journalpostId er allerede koblet til en søknad
+          description: |
+            journalpostId er allerede koblet til en søknad. soknadId er den eksisterende manuelle søknaden,
+            eller null hvis journalposten er koblet til en digital søknad.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalpostAlleredeRegistrert'
   /saksbehandler/soknad/{søknadId}:
     parameters:
       - $ref: '#/components/parameters/SoknadId'
@@ -217,10 +239,16 @@ components:
         journalpostId:
           type: string
           description: Journalposten papirsøknaden allerede er journalført på
+        fagsakId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Fagsaken papirsøknaden hører til. Må være større enn 0.
       required:
         - ident
         - mottattDato
         - journalpostId
+        - fagsakId
     ManuellSoknad:
       type: object
       properties:
@@ -234,6 +262,9 @@ components:
           format: date
         journalpostId:
           type: string
+        fagsakId:
+          type: integer
+          format: int64
         tilstand:
           type: string
           description: PÅBEGYNT, INNSENDT, JOURNALFØRT eller SLETTET_AV_SYSTEM
@@ -242,7 +273,22 @@ components:
         - ident
         - mottattDato
         - journalpostId
+        - fagsakId
         - tilstand
+    JournalpostAlleredeRegistrert:
+      type: object
+      properties:
+        soknadId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Den eksisterende manuelle søknaden på journalposten. Null hvis journalposten er koblet til en digital søknad.
+        melding:
+          type: string
+          example: Journalposten er allerede registrert
+      required:
+        - soknadId
+        - melding
     BehovNavn:
       type: string
       enum:

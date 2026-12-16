@@ -23,6 +23,7 @@ import no.nav.dagpenger.soknad.orkestrator.api.auth.Auditlogg
 import no.nav.dagpenger.soknad.orkestrator.api.auth.SaksbehandlerTilgang
 import no.nav.dagpenger.soknad.orkestrator.api.auth.jwt
 import no.nav.dagpenger.soknad.orkestrator.api.auth.navIdent
+import no.nav.dagpenger.soknad.orkestrator.api.models.JournalpostAlleredeRegistrertDTO
 import no.nav.dagpenger.soknad.orkestrator.api.models.ManuellSoknadDTO
 import no.nav.dagpenger.soknad.orkestrator.api.models.ManuellSoknadRequestDTO
 import no.nav.dagpenger.soknad.orkestrator.barn.BarnService
@@ -59,13 +60,23 @@ internal fun Application.saksbehandlerSøknadApi(
     routing {
         authenticate("azureAd") {
             route("/saksbehandler/soknad") {
+                get {
+                    // Bare saksbehandlerens egne utkast. Tilgang til hver person sjekkes ikke her, men ved oppslag
+                    // på søknaden. Lista viser ident, så hvert oppslag auditlogges.
+                    val navIdent = call.navIdent()
+                    val søknader = manuellSøknadService.hentPåbegynteOpprettetAv(navIdent)
+                    søknader.map { it.ident }.distinct().forEach { ident ->
+                        auditlogg.logg(navIdent, ident, "list egne påbegynte manuelle søknader")
+                    }
+                    call.respond(OK, søknader.map { it.tilDto() })
+                }
                 post {
                     val request =
                         try {
                             call.receive<ManuellSoknadRequestDTO>()
                         } catch (e: Exception) {
                             logg.info { "Ugyldig body for opprettelse av manuell søknad: ${e::class.simpleName}" }
-                            call.respond(BadRequest, "Ugyldig body. Forventet ident, mottattDato og journalpostId")
+                            call.respond(BadRequest, "Ugyldig body. Forventet ident, mottattDato, journalpostId og fagsakId")
                             return@post
                         }
 
@@ -87,10 +98,17 @@ internal fun Application.saksbehandlerSøknadApi(
                                 ident = request.ident,
                                 mottattDato = request.mottattDato,
                                 journalpostId = request.journalpostId.trim(),
+                                fagsakId = request.fagsakId,
                                 opprettetAv = navIdent,
                             )
-                        } catch (_: JournalpostErAlleredeKobletTilSøknad) {
-                            call.respond(Conflict, "Journalposten er allerede koblet til en søknad")
+                        } catch (e: JournalpostErAlleredeKobletTilSøknad) {
+                            call.respond(
+                                Conflict,
+                                JournalpostAlleredeRegistrertDTO(
+                                    soknadId = e.søknadId,
+                                    melding = "Journalposten er allerede registrert",
+                                ),
+                            )
                             return@post
                         }
 
@@ -154,7 +172,8 @@ internal fun Application.saksbehandlerSøknadApi(
                 route("/barn") {
                     get {
                         val søknad = manuellSøknadMedTilgang("hent barn") ?: return@get
-                        call.respond(barnService.hentBarn(søknad.ident))
+                        // Barn under 18 år på datoen papirsøknaden ble mottatt, ikke i dag
+                        call.respond(barnService.hentBarn(søknad.ident, påDato = søknad.mottattDato))
                     }
                 }
                 route("/sistoppdatert") {
@@ -256,6 +275,7 @@ private fun valider(request: ManuellSoknadRequestDTO): String? =
         !gyldigIdent.matches(request.ident) -> "ident må være 11 siffer"
         request.mottattDato.isAfter(LocalDate.now()) -> "mottattDato kan ikke være i fremtiden"
         request.journalpostId.isBlank() -> "journalpostId kan ikke være tom"
+        request.fagsakId <= 0 -> "fagsakId må være større enn 0"
         else -> null
     }
 
@@ -265,5 +285,6 @@ private fun Søknad.tilDto() =
         ident = ident,
         mottattDato = requireNotNull(mottattDato) { "Manuell søknad $søknadId mangler mottattDato" },
         journalpostId = requireNotNull(journalpostId) { "Manuell søknad $søknadId mangler journalpostId" },
+        fagsakId = requireNotNull(fagsakId) { "Manuell søknad $søknadId mangler fagsakId" },
         tilstand = tilstand.name,
     )

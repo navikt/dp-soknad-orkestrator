@@ -57,6 +57,7 @@ class SaksbehandlerSøknadApiTest {
     private val ident = "12345678910"
     private val journalpostId = "598116231"
     private val mottattDato = LocalDate.of(2026, 1, 15)
+    private val fagsakId = 123456789L
 
     private fun testModule(tilgang: SaksbehandlerTilgang = SaksbehandlerTilgang(clusterName = "dev-gcp")): Application.() -> Unit =
         {
@@ -94,13 +95,15 @@ class SaksbehandlerSøknadApiTest {
         kilde = kilde,
         opprettetAv = "123",
         mottattDato = mottattDato,
+        fagsakId = fagsakId,
     )
 
     private fun opprettBody(
         ident: String = this.ident,
         mottattDato: String = this.mottattDato.toString(),
         journalpostId: String = this.journalpostId,
-    ) = mapOf("ident" to ident, "mottattDato" to mottattDato, "journalpostId" to journalpostId)
+        fagsakId: Any? = this.fagsakId,
+    ): Map<String, Any?> = mapOf("ident" to ident, "mottattDato" to mottattDato, "journalpostId" to journalpostId, "fagsakId" to fagsakId)
 
     @Test
     fun `POST saksbehandler-søknad returnerer 401 uten token`() {
@@ -137,7 +140,7 @@ class SaksbehandlerSøknadApiTest {
     fun `POST saksbehandler-søknad oppretter manuell søknad og returnerer 201 med søknadId`() {
         // given
         val søknadId = UUID.randomUUID()
-        every { manuellSøknadService.opprett(ident, mottattDato, journalpostId, "123") } returns søknadId
+        every { manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, "123") } returns søknadId
 
         withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
             // when
@@ -156,10 +159,11 @@ class SaksbehandlerSøknadApiTest {
     }
 
     @Test
-    fun `POST saksbehandler-søknad returnerer 409 når journalposten allerede er koblet til en søknad`() {
+    fun `POST saksbehandler-søknad returnerer 409 med eksisterende søknadId når journalposten allerede er registrert`() {
         // given
-        every { manuellSøknadService.opprett(any(), any(), any(), any()) } throws
-            JournalpostErAlleredeKobletTilSøknad(journalpostId)
+        val eksisterendeSøknadId = UUID.randomUUID()
+        every { manuellSøknadService.opprett(any(), any(), any(), any(), any()) } throws
+            JournalpostErAlleredeKobletTilSøknad(journalpostId, eksisterendeSøknadId)
 
         withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
             // when
@@ -172,7 +176,49 @@ class SaksbehandlerSøknadApiTest {
 
             // then
             response.status shouldBe Conflict
+            response.contentType()?.withoutParameters() shouldBe Json
+            val json = objectMapper.readTree(response.bodyAsText())
+            json["soknadId"].asString() shouldBe eksisterendeSøknadId.toString()
+            json["melding"].asString() shouldBe "Journalposten er allerede registrert"
         }
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 409 med soknadId null når journalposten er koblet til en digital søknad`() {
+        // given
+        every { manuellSøknadService.opprett(any(), any(), any(), any(), any()) } throws
+            JournalpostErAlleredeKobletTilSøknad(journalpostId, null)
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.post("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                    contentType(Json)
+                    setBody(opprettBody())
+                }
+
+            // then
+            response.status shouldBe Conflict
+            val json = objectMapper.readTree(response.bodyAsText())
+            json["soknadId"].isNull shouldBe true
+            json["melding"].asString() shouldBe "Journalposten er allerede registrert"
+        }
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 400 når fagsakId ikke er større enn 0`() {
+        forventBadRequest(opprettBody(fagsakId = 0))
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 400 når fagsakId mangler`() {
+        forventBadRequest(opprettBody(fagsakId = null))
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 400 når fagsakId ikke er et heltall`() {
+        forventBadRequest(opprettBody(fagsakId = "abc"))
     }
 
     @Test
@@ -208,11 +254,11 @@ class SaksbehandlerSøknadApiTest {
 
             // then
             response.status shouldBe Forbidden
-            verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any()) }
+            verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any(), any()) }
         }
     }
 
-    private fun forventBadRequest(body: Map<String, String>) {
+    private fun forventBadRequest(body: Map<String, Any?>) {
         withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
             // when
             val response =
@@ -224,7 +270,7 @@ class SaksbehandlerSøknadApiTest {
 
             // then
             response.status shouldBe BadRequest
-            verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any()) }
+            verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any(), any()) }
         }
     }
 
@@ -248,7 +294,69 @@ class SaksbehandlerSøknadApiTest {
             json["ident"].asString() shouldBe ident
             json["mottattDato"].asString() shouldBe "2026-01-15"
             json["journalpostId"].asString() shouldBe journalpostId
+            json["fagsakId"].asLong() shouldBe fagsakId
             json["tilstand"].asString() shouldBe "PÅBEGYNT"
+        }
+    }
+
+    @Test
+    fun `GET saksbehandler-søknad uten søknadId returnerer saksbehandlers påbegynte manuelle søknader og auditlogger hver ident`() {
+        // given
+        val annenIdent = "10987654321"
+        val nyeste = manuellSøknad()
+        val eldste = Søknad(ident = annenIdent, journalpostId = "1", kilde = Kilde.MANUELL, mottattDato = mottattDato, fagsakId = 1L)
+        every { manuellSøknadService.hentPåbegynteOpprettetAv("123") } returns listOf(nyeste, eldste)
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.get("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                }
+
+            // then
+            response.status shouldBe OK
+            val json = objectMapper.readTree(response.bodyAsText())
+            json.size() shouldBe 2
+            json[0]["søknadId"].asString() shouldBe nyeste.søknadId.toString()
+            json[0]["ident"].asString() shouldBe ident
+            json[0]["mottattDato"].asString() shouldBe "2026-01-15"
+            json[0]["journalpostId"].asString() shouldBe journalpostId
+            json[0]["fagsakId"].asLong() shouldBe fagsakId
+            json[0]["tilstand"].asString() shouldBe "PÅBEGYNT"
+            json[1]["søknadId"].asString() shouldBe eldste.søknadId.toString()
+            verify(exactly = 1) { auditlogg.logg("123", ident, any()) }
+            verify(exactly = 1) { auditlogg.logg("123", annenIdent, any()) }
+        }
+    }
+
+    @Test
+    fun `GET saksbehandler-søknad uten søknadId returnerer tom liste når saksbehandler ikke har utkast`() {
+        // given
+        every { manuellSøknadService.hentPåbegynteOpprettetAv(any()) } returns emptyList()
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.get("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                }
+
+            // then
+            response.status shouldBe OK
+            response.bodyAsText() shouldBe "[]"
+            verify(exactly = 0) { auditlogg.logg(any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun `GET saksbehandler-søknad uten søknadId returnerer 401 uten token`() {
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response = client.get("/saksbehandler/soknad")
+
+            // then
+            response.status shouldBe Unauthorized
         }
     }
 
@@ -428,11 +536,11 @@ class SaksbehandlerSøknadApiTest {
     }
 
     @Test
-    fun `GET saksbehandler-barn slår opp barn for søknadens ident`() {
+    fun `GET saksbehandler-barn slår opp barn for søknadens ident på mottatt dato`() {
         // given
         val søknad = manuellSøknad()
         every { manuellSøknadService.hent(søknad.søknadId) } returns søknad
-        coEvery { barnService.hentBarn(any()) } returns emptyList()
+        coEvery { barnService.hentBarn(any(), any()) } returns emptyList()
 
         withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
             // when
@@ -444,7 +552,7 @@ class SaksbehandlerSøknadApiTest {
             // then
             response.status shouldBe OK
             response.bodyAsText() shouldContain "["
-            coVerify { barnService.hentBarn(ident) }
+            coVerify { barnService.hentBarn(ident, mottattDato) }
         }
     }
 }
