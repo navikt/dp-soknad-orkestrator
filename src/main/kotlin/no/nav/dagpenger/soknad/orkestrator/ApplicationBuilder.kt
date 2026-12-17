@@ -57,6 +57,8 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.søknadApi
 import no.nav.helse.rapids_rivers.RapidApplication
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.name
+import java.time.Clock
+import java.time.ZoneId
 
 internal class ApplicationBuilder(
     configuration: Map<String, String>,
@@ -119,6 +121,7 @@ internal class ApplicationBuilder(
         ArbeidsforholdService(
             aaregKlient = aaregKlient,
             enhetsregisterKlient = enhetsregisterKlient,
+            clock = Clock.system(ZoneId.of("Europe/Oslo")),
         )
 
     private val saksbehandlerBarnRepository = SaksbehandlerBarnRepositoryPostgres(dataSource)

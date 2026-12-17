@@ -3,15 +3,20 @@ package no.nav.dagpenger.soknad.orkestrator.arbeidsforhold
 import io.github.oshai.kotlinlogging.KotlinLogging
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 
 class ArbeidsforholdService(
     val aaregKlient: AaregKlient,
     val enhetsregisterKlient: EnhetsregisterKlient,
+    private val clock: Clock = Clock.system(OSLO_TIDSSONE),
 ) {
     private companion object {
         private val logger = KotlinLogging.logger {}
         private val sikkerlogg = KotlinLogging.logger("tjenestekall.ArbeidsforholdService")
+        private val OSLO_TIDSSONE: ZoneId = ZoneId.of("Europe/Oslo")
+        private const val MAKS_ALDER_AVSLUTTET_MÅNEDER = 36L
     }
 
     private val mapper = jacksonObjectMapper()
@@ -21,6 +26,7 @@ class ArbeidsforholdService(
         token: String,
     ): List<Arbeidsforhold> {
         val arbeidsforholdResponse = aaregKlient.hentArbeidsforhold(fnr, token)
+        val tidligsteSluttdato = LocalDate.now(clock.withZone(OSLO_TIDSSONE)).minusMonths(MAKS_ALDER_AVSLUTTET_MÅNEDER)
         val organisasjonsnavn = mutableMapOf<String, String>()
         val arbeidsforhold: List<Arbeidsforhold> =
             mapper
@@ -28,6 +34,8 @@ class ArbeidsforholdService(
                 .values()
                 .map {
                     toArbeidsforhold(it)
+                }.filter { forhold ->
+                    forhold.sluttdato == null || !forhold.sluttdato.isBefore(tidligsteSluttdato)
                 }.onEach { forhold ->
                     forhold.arbeidsgiverIdent.let { ident ->
                         if (ident.length == 9) {
