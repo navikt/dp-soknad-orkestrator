@@ -124,7 +124,7 @@ paths:
       summary: Send inn manuell søknad
       description: |
         Ingen PDF og ingen journalføring. Søknaden markeres som JOURNALFØRT med papirsøknadens journalpostId
-        og innsendt tidspunkt lik mottattDato ved midnatt. Publiserer hendelsen manuell_søknad_registrert.
+        og innsendt tidspunkt lik mottattDato ved midnatt. Publiserer hendelsen innsending_ferdigstilt.
       responses:
         '200':
           description: Søknaden er sendt inn

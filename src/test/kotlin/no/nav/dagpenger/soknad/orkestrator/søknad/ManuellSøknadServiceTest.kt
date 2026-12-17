@@ -1,5 +1,6 @@
 package no.nav.dagpenger.soknad.orkestrator.søknad
 
+import com.github.navikt.tbd_libs.rapids_and_rivers.asLocalDateTime
 import com.github.navikt.tbd_libs.rapids_and_rivers.test_support.TestRapid
 import com.github.navikt.tbd_libs.rapids_and_rivers_api.RapidsConnection
 import io.kotest.assertions.throwables.shouldThrow
@@ -13,6 +14,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadPersonaliaRepositor
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
@@ -48,6 +50,7 @@ class ManuellSøknadServiceTest {
     private fun opprettOgFyllUt(
         journalpostId: String = this.journalpostId,
         opprettetAv: String = saksbehandler,
+        harMottattDagpengerSiste52Uker: String = "nei",
     ): Søknad {
         val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, opprettetAv)
         seksjonRepository.lagre(
@@ -61,7 +64,7 @@ class ManuellSøknadServiceTest {
             søknadId = søknadId,
             ident = ident,
             seksjonId = "din-situasjon",
-            seksjonsvar = """{"harDuMottattDagpengerFraNavILøpetAvDeSiste52Ukene":"nei"}""",
+            seksjonsvar = """{"harDuMottattDagpengerFraNavILøpetAvDeSiste52Ukene":"$harMottattDagpengerSiste52Uker"}""",
             pdfGrunnlag = "{}",
         )
         return manuellSøknadService.hent(søknadId)!!
@@ -148,7 +151,7 @@ class ManuellSøknadServiceTest {
     }
 
     @Test
-    fun `sendInn publiserer manuell_søknad_registrert med riktig skjemakode og ident som nøkkel`() {
+    fun `sendInn publiserer innsending_ferdigstilt i dp-mottak-format med ident som nøkkel`() {
         // given
         val søknad = opprettOgFyllUt()
 
@@ -159,14 +162,37 @@ class ManuellSøknadServiceTest {
         testRapid.inspektør.size shouldBe 1
         testRapid.inspektør.key(0) shouldBe ident
         with(testRapid.inspektør.message(0)) {
-            this["@event_name"].asString() shouldBe "manuell_søknad_registrert"
-            this["ident"].asString() shouldBe ident
-            this["søknadId"].asString() shouldBe søknad.søknadId.toString()
+            this["@event_name"].asString() shouldBe "innsending_ferdigstilt"
+            this["fødselsnummer"].asString() shouldBe ident
             this["journalpostId"].asString() shouldBe journalpostId
-            this["mottattDato"].asString() shouldBe "2026-01-15"
-            this["skjemakode"].asString() shouldBe "04-01.04"
+            this["datoRegistrert"].asLocalDateTime() shouldBe LocalDateTime.of(2026, 1, 15, 0, 0)
+            this["skjemaKode"].asString() shouldBe "NAV 04-01.04"
+            this["tittel"].asString() shouldBe "Søknad om dagpenger ved permittering"
+            this["type"].asString() shouldBe "NySøknad"
+            this["fagsakId"].isTextual shouldBe true
+            this["fagsakId"].asString() shouldBe fagsakId.toString()
+            this["fagsystem"].asString() shouldBe "ARENA"
+            this["søknadsData"]["søknad_uuid"].asString() shouldBe søknad.søknadId.toString()
+            this["bruk-dp-behandling"].asBoolean() shouldBe true
+            this["kilde"].asString() shouldBe "MANUELL"
             this["opprettetAv"].asString() shouldBe saksbehandler
-            this["fagsakId"].asLong() shouldBe fagsakId
+            has("aktørId") shouldBe false
+        }
+    }
+
+    @Test
+    fun `sendInn publiserer innsending_ferdigstilt med type Gjenopptak for gjenopptakssøknad`() {
+        // given
+        val søknad = opprettOgFyllUt(harMottattDagpengerSiste52Uker = "ja")
+
+        // when
+        manuellSøknadService.sendInn(søknad)
+
+        // then
+        with(testRapid.inspektør.message(0)) {
+            this["skjemaKode"].asString() shouldBe "NAV 04-16.04"
+            this["type"].asString() shouldBe "Gjenopptak"
+            this["tittel"].asString() shouldBe "Søknad om gjenopptak av dagpenger ved permittering"
         }
     }
 
@@ -205,7 +231,7 @@ class ManuellSøknadServiceTest {
 
         // then
         val eventNavn = (0 until testRapid.inspektør.size).map { testRapid.inspektør.message(it)["@event_name"].asString() }
-        eventNavn shouldBe listOf("manuell_søknad_registrert")
+        eventNavn shouldBe listOf("innsending_ferdigstilt")
     }
 
     @Test

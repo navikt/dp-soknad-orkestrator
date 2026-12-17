@@ -4,7 +4,7 @@ import com.github.navikt.tbd_libs.rapids_and_rivers_api.RapidsConnection
 import io.github.oshai.kotlinlogging.KotlinLogging
 import no.nav.dagpenger.soknad.orkestrator.metrikker.SøknadMetrikker
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
-import no.nav.dagpenger.soknad.orkestrator.søknad.melding.MeldingOmManuellSøknadRegistrert
+import no.nav.dagpenger.soknad.orkestrator.søknad.melding.MeldingOmInnsendingFerdigstilt
 import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import java.time.LocalDate
 import java.util.UUID
@@ -108,14 +108,14 @@ class ManuellSøknadService(
         val skjemakode = søknadService.finnSkjemaKode(søknad.ident, søknad.søknadId)
 
         val melding =
-            MeldingOmManuellSøknadRegistrert(
+            MeldingOmInnsendingFerdigstilt(
                 søknadId = søknad.søknadId,
                 ident = søknad.ident,
                 journalpostId = journalpostId,
                 mottattDato = mottattDato,
                 skjemakode = skjemakode,
-                opprettetAv = opprettetAv,
                 fagsakId = fagsakId,
+                opprettetAv = opprettetAv,
             )
         // Publiseres før søknaden låses, som i SøknadService.sendInn. Feiler publiseringen, står søknaden
         // fortsatt som PÅBEGYNT og kan sendes inn på nytt. Mottakere må tåle at meldingen kommer mer enn én gang.
@@ -134,9 +134,9 @@ class ManuellSøknadService(
         }
         SøknadMetrikker.mottatt.labelValues("manuell").inc()
 
-        logg.info { "Publiserte ${MeldingOmManuellSøknadRegistrert.EVENT_NAME} for søknad ${søknad.søknadId}" }
+        logg.info { "Publiserte ${MeldingOmInnsendingFerdigstilt.EVENT_NAME} for søknad ${søknad.søknadId}" }
         sikkerlogg.info {
-            "Publiserte ${MeldingOmManuellSøknadRegistrert.EVENT_NAME} for søknad ${søknad.søknadId} og ident ${søknad.ident}"
+            "Publiserte ${MeldingOmInnsendingFerdigstilt.EVENT_NAME} for søknad ${søknad.søknadId} og ident ${søknad.ident}"
         }
     }
 }
