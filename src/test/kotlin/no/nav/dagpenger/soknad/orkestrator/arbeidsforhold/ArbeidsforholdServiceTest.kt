@@ -7,13 +7,24 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.test.Test
 
 class ArbeidsforholdServiceTest {
+    private val osloTidssone = ZoneId.of("Europe/Oslo")
+    private val fastKlokke =
+        Clock.fixed(
+            LocalDate
+                .of(2026, 6, 15)
+                .atStartOfDay(osloTidssone)
+                .toInstant(),
+            osloTidssone,
+        )
     private val aaregKlient = mockk<AaregKlient>()
     private val enhetsregisterKlient = mockk<EnhetsregisterKlient>()
-    private val arbeidsforholdService = ArbeidsforholdService(aaregKlient, enhetsregisterKlient)
+    private val arbeidsforholdService = ArbeidsforholdService(aaregKlient, enhetsregisterKlient, fastKlokke)
 
     @Test
     fun `henter og mapper arbeidsforhold med organisasjonsnavn`() =
@@ -189,5 +200,82 @@ class ArbeidsforholdServiceTest {
                     ),
                 )
             coVerify(exactly = 0) { enhetsregisterKlient.hentOrganisasjon(any()) }
+        }
+
+    @Test
+    fun `filtrerer bort arbeidsforhold avsluttet for mer enn 36 måneder siden før oppslag i Enhetsregisteret`() =
+        runBlocking {
+            coEvery { aaregKlient.hentArbeidsforhold("12345678910", "token") } returns
+                """
+                [
+                  {
+                    "navArbeidsforholdId": 1,
+                    "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "999999999"}]},
+                    "ansettelsesperiode": {"startdato": "2018-01-01", "sluttdato": "2023-06-14"}
+                  },
+                  {
+                    "navArbeidsforholdId": 6,
+                    "arbeidssted": {},
+                    "ansettelsesperiode": {"sluttdato": "2020-01-01"}
+                  },
+                  {
+                    "navArbeidsforholdId": 2,
+                    "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
+                    "ansettelsesperiode": {"startdato": "2018-01-01", "sluttdato": "2023-06-15"}
+                  },
+                  {
+                    "navArbeidsforholdId": 3,
+                    "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
+                    "ansettelsesperiode": {"startdato": "2015-05-01"}
+                  },
+                  {
+                    "navArbeidsforholdId": 4,
+                    "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
+                    "ansettelsesperiode": {"startdato": "2016-03-01", "sluttdato": null}
+                  },
+                  {
+                    "navArbeidsforholdId": 5,
+                    "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
+                    "ansettelsesperiode": {"startdato": "2020-01-01", "sluttdato": "2026-12-31"}
+                  }
+                ]
+                """.trimIndent()
+            coEvery { enhetsregisterKlient.hentOrganisasjon("910825518") } returns "Arbeidsgiver"
+
+            val arbeidsforhold = arbeidsforholdService.hentArbeidsforhold("12345678910", "token")
+
+            arbeidsforhold shouldBe
+                listOf(
+                    Arbeidsforhold(
+                        id = "2",
+                        arbeidsgiverIdent = "910825518",
+                        arbeidsgiverNavn = "Arbeidsgiver",
+                        startdato = LocalDate.of(2018, 1, 1),
+                        sluttdato = LocalDate.of(2023, 6, 15),
+                    ),
+                    Arbeidsforhold(
+                        id = "3",
+                        arbeidsgiverIdent = "910825518",
+                        arbeidsgiverNavn = "Arbeidsgiver",
+                        startdato = LocalDate.of(2015, 5, 1),
+                        sluttdato = null,
+                    ),
+                    Arbeidsforhold(
+                        id = "4",
+                        arbeidsgiverIdent = "910825518",
+                        arbeidsgiverNavn = "Arbeidsgiver",
+                        startdato = LocalDate.of(2016, 3, 1),
+                        sluttdato = null,
+                    ),
+                    Arbeidsforhold(
+                        id = "5",
+                        arbeidsgiverIdent = "910825518",
+                        arbeidsgiverNavn = "Arbeidsgiver",
+                        startdato = LocalDate.of(2020, 1, 1),
+                        sluttdato = LocalDate.of(2026, 12, 31),
+                    ),
+                )
+            coVerify(exactly = 0) { enhetsregisterKlient.hentOrganisasjon("999999999") }
+            coVerify(exactly = 1) { enhetsregisterKlient.hentOrganisasjon("910825518") }
         }
 }

@@ -3,15 +3,20 @@ package no.nav.dagpenger.soknad.orkestrator.arbeidsforhold
 import io.github.oshai.kotlinlogging.KotlinLogging
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 
 class ArbeidsforholdService(
     val aaregKlient: AaregKlient,
     val enhetsregisterKlient: EnhetsregisterKlient,
+    private val clock: Clock = Clock.system(OSLO_TIDSSONE),
 ) {
     private companion object {
         private val logger = KotlinLogging.logger {}
         private val sikkerlogg = KotlinLogging.logger("tjenestekall.ArbeidsforholdService")
+        private val OSLO_TIDSSONE: ZoneId = ZoneId.of("Europe/Oslo")
+        private const val MAKS_ALDER_AVSLUTTET_MÅNEDER = 36L
     }
 
     private val mapper = jacksonObjectMapper()
@@ -21,13 +26,19 @@ class ArbeidsforholdService(
         token: String,
     ): List<Arbeidsforhold> {
         val arbeidsforholdResponse = aaregKlient.hentArbeidsforhold(fnr, token)
+        val tidligsteSluttdato = LocalDate.now(clock).minusMonths(MAKS_ALDER_AVSLUTTET_MÅNEDER)
         val organisasjonsnavn = mutableMapOf<String, String>()
         val arbeidsforhold: List<Arbeidsforhold> =
             mapper
                 .readTree(arbeidsforholdResponse)
                 .values()
-                .map {
-                    toArbeidsforhold(it)
+                .mapNotNull { aaregArbeidsforhold ->
+                    val sluttdato = aaregArbeidsforhold["ansettelsesperiode"]?.get("sluttdato").asNullableLocalDate()
+                    if (sluttdato != null && sluttdato.isBefore(tidligsteSluttdato)) {
+                        null
+                    } else {
+                        toArbeidsforhold(aaregArbeidsforhold, sluttdato)
+                    }
                 }.onEach { forhold ->
                     forhold.arbeidsgiverIdent.let { ident ->
                         if (ident.length == 9) {
@@ -52,13 +63,16 @@ class ArbeidsforholdService(
         return arbeidsforhold
     }
 
-    private fun toArbeidsforhold(aaregArbeidsforhold: JsonNode): Arbeidsforhold =
+    private fun toArbeidsforhold(
+        aaregArbeidsforhold: JsonNode,
+        sluttdato: LocalDate?,
+    ): Arbeidsforhold =
         Arbeidsforhold(
             id = aaregArbeidsforhold["navArbeidsforholdId"].asString(),
             arbeidsgiverIdent = hentArbeidsgiverIdent(aaregArbeidsforhold["arbeidssted"]),
             arbeidsgiverNavn = "",
             startdato = aaregArbeidsforhold["ansettelsesperiode"]["startdato"].asLocalDate(),
-            sluttdato = aaregArbeidsforhold["ansettelsesperiode"]["sluttdato"].asNullableLocalDate(),
+            sluttdato = sluttdato,
         )
 
     private fun JsonNode?.asLocalDate(): LocalDate =
