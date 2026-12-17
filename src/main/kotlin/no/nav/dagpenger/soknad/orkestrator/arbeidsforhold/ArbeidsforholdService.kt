@@ -16,7 +16,7 @@ class ArbeidsforholdService(
         private val logger = KotlinLogging.logger {}
         private val sikkerlogg = KotlinLogging.logger("tjenestekall.ArbeidsforholdService")
         private val OSLO_TIDSSONE: ZoneId = ZoneId.of("Europe/Oslo")
-        private const val MAKS_ALDER_AVSLUTTET_MÅNEDER = 36L
+        private const val MAKS_ALDER_AVSLUTTET_MÅNEDER = 12L
     }
 
     private val mapper = jacksonObjectMapper()

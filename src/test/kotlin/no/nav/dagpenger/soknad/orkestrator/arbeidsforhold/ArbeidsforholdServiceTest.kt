@@ -203,7 +203,7 @@ class ArbeidsforholdServiceTest {
         }
 
     @Test
-    fun `filtrerer bort arbeidsforhold avsluttet for mer enn 36 måneder siden før oppslag i Enhetsregisteret`() =
+    fun `filtrerer bort arbeidsforhold avsluttet for mer enn 12 måneder siden før oppslag i Enhetsregisteret`() =
         runBlocking {
             coEvery { aaregKlient.hentArbeidsforhold("12345678910", "token") } returns
                 """
@@ -211,7 +211,7 @@ class ArbeidsforholdServiceTest {
                   {
                     "navArbeidsforholdId": 1,
                     "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "999999999"}]},
-                    "ansettelsesperiode": {"startdato": "2018-01-01", "sluttdato": "2023-06-14"}
+                    "ansettelsesperiode": {"startdato": "2018-01-01", "sluttdato": "2025-06-14"}
                   },
                   {
                     "navArbeidsforholdId": 6,
@@ -221,7 +221,7 @@ class ArbeidsforholdServiceTest {
                   {
                     "navArbeidsforholdId": 2,
                     "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
-                    "ansettelsesperiode": {"startdato": "2018-01-01", "sluttdato": "2023-06-15"}
+                    "ansettelsesperiode": {"startdato": "2018-01-01", "sluttdato": "2025-06-15"}
                   },
                   {
                     "navArbeidsforholdId": 3,
@@ -251,7 +251,7 @@ class ArbeidsforholdServiceTest {
                         arbeidsgiverIdent = "910825518",
                         arbeidsgiverNavn = "Arbeidsgiver",
                         startdato = LocalDate.of(2018, 1, 1),
-                        sluttdato = LocalDate.of(2023, 6, 15),
+                        sluttdato = LocalDate.of(2025, 6, 15),
                     ),
                     Arbeidsforhold(
                         id = "3",
