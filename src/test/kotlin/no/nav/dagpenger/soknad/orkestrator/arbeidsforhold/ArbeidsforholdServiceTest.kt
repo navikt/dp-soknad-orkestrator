@@ -214,6 +214,11 @@ class ArbeidsforholdServiceTest {
                     "ansettelsesperiode": {"startdato": "2018-01-01", "sluttdato": "2023-06-14"}
                   },
                   {
+                    "navArbeidsforholdId": 6,
+                    "arbeidssted": {},
+                    "ansettelsesperiode": {"sluttdato": "2020-01-01"}
+                  },
+                  {
                     "navArbeidsforholdId": 2,
                     "arbeidssted": {"identer": [{"type": "ORGANISASJONSNUMMER", "ident": "910825518"}]},
                     "ansettelsesperiode": {"startdato": "2018-01-01", "sluttdato": "2023-06-15"}

@@ -26,16 +26,19 @@ class ArbeidsforholdService(
         token: String,
     ): List<Arbeidsforhold> {
         val arbeidsforholdResponse = aaregKlient.hentArbeidsforhold(fnr, token)
-        val tidligsteSluttdato = LocalDate.now(clock.withZone(OSLO_TIDSSONE)).minusMonths(MAKS_ALDER_AVSLUTTET_MÅNEDER)
+        val tidligsteSluttdato = LocalDate.now(clock).minusMonths(MAKS_ALDER_AVSLUTTET_MÅNEDER)
         val organisasjonsnavn = mutableMapOf<String, String>()
         val arbeidsforhold: List<Arbeidsforhold> =
             mapper
                 .readTree(arbeidsforholdResponse)
                 .values()
-                .map {
-                    toArbeidsforhold(it)
-                }.filter { forhold ->
-                    forhold.sluttdato == null || !forhold.sluttdato.isBefore(tidligsteSluttdato)
+                .mapNotNull { aaregArbeidsforhold ->
+                    val sluttdato = aaregArbeidsforhold["ansettelsesperiode"]?.get("sluttdato").asNullableLocalDate()
+                    if (sluttdato != null && sluttdato.isBefore(tidligsteSluttdato)) {
+                        null
+                    } else {
+                        toArbeidsforhold(aaregArbeidsforhold, sluttdato)
+                    }
                 }.onEach { forhold ->
                     forhold.arbeidsgiverIdent.let { ident ->
                         if (ident.length == 9) {
@@ -60,13 +63,16 @@ class ArbeidsforholdService(
         return arbeidsforhold
     }
 
-    private fun toArbeidsforhold(aaregArbeidsforhold: JsonNode): Arbeidsforhold =
+    private fun toArbeidsforhold(
+        aaregArbeidsforhold: JsonNode,
+        sluttdato: LocalDate?,
+    ): Arbeidsforhold =
         Arbeidsforhold(
             id = aaregArbeidsforhold["navArbeidsforholdId"].asString(),
             arbeidsgiverIdent = hentArbeidsgiverIdent(aaregArbeidsforhold["arbeidssted"]),
             arbeidsgiverNavn = "",
             startdato = aaregArbeidsforhold["ansettelsesperiode"]["startdato"].asLocalDate(),
-            sluttdato = aaregArbeidsforhold["ansettelsesperiode"]["sluttdato"].asNullableLocalDate(),
+            sluttdato = sluttdato,
         )
 
     private fun JsonNode?.asLocalDate(): LocalDate =
