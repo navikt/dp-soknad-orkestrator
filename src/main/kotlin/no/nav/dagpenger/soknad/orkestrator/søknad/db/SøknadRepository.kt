@@ -444,7 +444,7 @@ object SøknadTabell : IntIdTable("soknad") {
     val kilde: Column<String> = text("kilde").default(Kilde.DIGITAL.name)
     val opprettetAv: Column<String?> = text("opprettet_av").nullable()
     val mottattDato: Column<LocalDate?> = date("mottatt_dato").nullable()
-    val fagsakId: Column<Long?> = long("fagsak_id").nullable()
+    val fagsakId: Column<String?> = text("fagsak_id").nullable()
 }
 
 object SøknadDataTabell : IntIdTable("soknad_data") {

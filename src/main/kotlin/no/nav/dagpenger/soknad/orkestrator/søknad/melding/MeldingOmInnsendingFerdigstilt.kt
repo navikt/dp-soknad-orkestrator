@@ -1,6 +1,7 @@
 package no.nav.dagpenger.soknad.orkestrator.søknad.melding
 
 import com.github.navikt.tbd_libs.rapids_and_rivers.JsonMessage
+import no.nav.dagpenger.soknad.orkestrator.søknad.Fagsystem
 import java.time.LocalDate
 import java.util.UUID
 
@@ -14,7 +15,8 @@ class MeldingOmInnsendingFerdigstilt(
     private val journalpostId: String,
     private val mottattDato: LocalDate,
     private val skjemakode: String,
-    private val fagsakId: Long,
+    private val fagsakId: String,
+    private val fagsystem: Fagsystem,
     private val opprettetAv: String,
 ) {
     fun asMessage(): JsonMessage =
@@ -28,8 +30,8 @@ class MeldingOmInnsendingFerdigstilt(
                     "skjemaKode" to "NAV $skjemakode",
                     "tittel" to tittel(),
                     "type" to type(),
-                    "fagsakId" to fagsakId.toString(),
-                    "fagsystem" to "ARENA",
+                    "fagsakId" to fagsakId,
+                    "fagsystem" to fagsystem.name,
                     "søknadsData" to mapOf("søknad_uuid" to søknadId.toString()),
                     "bruk-dp-behandling" to true,
                     "kilde" to "MANUELL",

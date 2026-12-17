@@ -34,7 +34,7 @@ class ManuellSøknadService(
         ident: String,
         mottattDato: LocalDate,
         journalpostId: String,
-        fagsakId: Long,
+        fagsakId: String,
         opprettetAv: String,
     ): UUID {
         if (søknadRepository.journalpostErKobletTilSøknad(journalpostId)) {
@@ -103,6 +103,7 @@ class ManuellSøknadService(
         val mottattDato = requireNotNull(søknad.mottattDato) { "Manuell søknad ${søknad.søknadId} mangler mottattDato" }
         val opprettetAv = requireNotNull(søknad.opprettetAv) { "Manuell søknad ${søknad.søknadId} mangler opprettetAv" }
         val fagsakId = requireNotNull(søknad.fagsakId) { "Manuell søknad ${søknad.søknadId} mangler fagsakId" }
+        val fagsystem = requireNotNull(fagsystemFor(fagsakId)) { "Manuell søknad ${søknad.søknadId} har ugyldig fagsakId" }
 
         // Regnes ut før tilstanden endres, slik at en ufullstendig søknad ikke blir stående som journalført.
         val skjemakode = søknadService.finnSkjemaKode(søknad.ident, søknad.søknadId)
@@ -115,6 +116,7 @@ class ManuellSøknadService(
                 mottattDato = mottattDato,
                 skjemakode = skjemakode,
                 fagsakId = fagsakId,
+                fagsystem = fagsystem,
                 opprettetAv = opprettetAv,
             )
         // Publiseres før søknaden låses, som i SøknadService.sendInn. Feiler publiseringen, står søknaden

@@ -15,6 +15,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.UUID
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
@@ -27,7 +28,7 @@ class ManuellSøknadServiceTest {
     private val journalpostId = "598116231"
     private val mottattDato = LocalDate.of(2026, 1, 15)
     private val saksbehandler = "Z123456"
-    private val fagsakId = 123456789L
+    private val fagsakId = "123456789"
     private lateinit var søknadService: SøknadService
 
     @BeforeTest
@@ -51,6 +52,7 @@ class ManuellSøknadServiceTest {
         journalpostId: String = this.journalpostId,
         opprettetAv: String = saksbehandler,
         harMottattDagpengerSiste52Uker: String = "nei",
+        fagsakId: String = this.fagsakId,
     ): Søknad {
         val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, opprettetAv)
         seksjonRepository.lagre(
@@ -170,13 +172,45 @@ class ManuellSøknadServiceTest {
             this["tittel"].asString() shouldBe "Søknad om dagpenger ved permittering"
             this["type"].asString() shouldBe "NySøknad"
             this["fagsakId"].isTextual shouldBe true
-            this["fagsakId"].asString() shouldBe fagsakId.toString()
+            this["fagsakId"].asString() shouldBe fagsakId
             this["fagsystem"].asString() shouldBe "ARENA"
             this["søknadsData"]["søknad_uuid"].asString() shouldBe søknad.søknadId.toString()
             this["bruk-dp-behandling"].asBoolean() shouldBe true
             this["kilde"].asString() shouldBe "MANUELL"
             this["opprettetAv"].asString() shouldBe saksbehandler
             has("aktørId") shouldBe false
+        }
+    }
+
+    @Test
+    fun `sendInn publiserer innsending_ferdigstilt med fagsystem ARENA og fagsakId som streng for numerisk fagsakId`() {
+        // given
+        val søknad = opprettOgFyllUt(fagsakId = "2147483647")
+
+        // when
+        manuellSøknadService.sendInn(søknad)
+
+        // then
+        with(testRapid.inspektør.message(0)) {
+            this["fagsakId"].isTextual shouldBe true
+            this["fagsakId"].asString() shouldBe "2147483647"
+            this["fagsystem"].asString() shouldBe "ARENA"
+        }
+    }
+
+    @Test
+    fun `sendInn publiserer innsending_ferdigstilt med fagsystem DAGPENGER og UUID-en for fagsakId fra dp-sak`() {
+        // given
+        val dpSakId = UUID.randomUUID().toString()
+        val søknad = opprettOgFyllUt(fagsakId = dpSakId)
+
+        // when
+        manuellSøknadService.sendInn(søknad)
+
+        // then
+        with(testRapid.inspektør.message(0)) {
+            this["fagsakId"].asString() shouldBe dpSakId
+            this["fagsystem"].asString() shouldBe "DAGPENGER"
         }
     }
 

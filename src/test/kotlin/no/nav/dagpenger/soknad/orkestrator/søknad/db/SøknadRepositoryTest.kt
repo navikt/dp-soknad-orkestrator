@@ -517,13 +517,34 @@ class SøknadRepositoryTest {
                     kilde = Kilde.MANUELL,
                     opprettetAv = "Z123456",
                     mottattDato = LocalDate.of(2026, 1, 15),
-                    fagsakId = 123456789L,
+                    fagsakId = "123456789",
                 ),
             )
 
         // then
-        søknadRepository.hent(manuellSøknadId)!!.fagsakId shouldBe 123456789L
+        søknadRepository.hent(manuellSøknadId)!!.fagsakId shouldBe "123456789"
         søknadRepository.hent(digitalSøknadId)!!.fagsakId shouldBe null
+    }
+
+    @Test
+    fun `opprett og hent lagrer fagsakId fra dp-sak som UUID-streng`() {
+        // given
+        val dpSakId = randomUUID().toString()
+        val søknadId =
+            søknadRepository.opprett(
+                Søknad(
+                    randomUUID(),
+                    ident,
+                    journalpostId = "598116232",
+                    kilde = Kilde.MANUELL,
+                    opprettetAv = "Z123456",
+                    mottattDato = LocalDate.of(2026, 1, 15),
+                    fagsakId = dpSakId,
+                ),
+            )
+
+        // then
+        søknadRepository.hent(søknadId)!!.fagsakId shouldBe dpSakId
     }
 
     @Test

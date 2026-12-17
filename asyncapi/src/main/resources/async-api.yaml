@@ -110,10 +110,13 @@ channels:
               enum: [NySøknad, Gjenopptak]
             fagsakId:
               type: string
-              description: Fagsaken papirsøknaden hører til
+              description: |
+                Fagsaken papirsøknaden hører til. Arena-saksnummer (heltall større enn 0) når fagsystem er ARENA,
+                sak-ID fra dp-sak (UUID med små bokstaver) når fagsystem er DAGPENGER.
             fagsystem:
               type: string
-              const: ARENA
+              description: Utledet fra formatet på fagsakId
+              enum: [ARENA, DAGPENGER]
             søknadsData:
               type: object
               required: [søknad_uuid]

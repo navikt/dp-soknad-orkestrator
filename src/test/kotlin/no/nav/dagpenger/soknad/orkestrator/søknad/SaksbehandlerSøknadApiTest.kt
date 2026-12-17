@@ -57,7 +57,7 @@ class SaksbehandlerSøknadApiTest {
     private val ident = "12345678910"
     private val journalpostId = "598116231"
     private val mottattDato = LocalDate.of(2026, 1, 15)
-    private val fagsakId = 123456789L
+    private val fagsakId = "123456789"
 
     private fun testModule(tilgang: SaksbehandlerTilgang = SaksbehandlerTilgang(clusterName = "dev-gcp")): Application.() -> Unit =
         {
@@ -208,7 +208,56 @@ class SaksbehandlerSøknadApiTest {
 
     @Test
     fun `POST saksbehandler-søknad returnerer 400 når fagsakId ikke er større enn 0`() {
-        forventBadRequest(opprettBody(fagsakId = 0))
+        forventBadRequest(opprettBody(fagsakId = "0"))
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 400 når fagsakId har ledende nuller`() {
+        forventBadRequest(opprettBody(fagsakId = "007"))
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 400 når fagsakId er større enn Int MAX_VALUE`() {
+        forventBadRequest(opprettBody(fagsakId = "2147483648"))
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 400 når fagsakId er tom`() {
+        forventBadRequest(opprettBody(fagsakId = ""))
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad godtar Arena-fagsakId lik Int MAX_VALUE`() {
+        forventOpprettetMedFagsakId(fagsakId = "2147483647", lagretFagsakId = "2147483647")
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad godtar fagsakId fra dp-sak og lagrer UUID med små bokstaver`() {
+        val fagsakId = UUID.randomUUID().toString()
+        forventOpprettetMedFagsakId(fagsakId = " ${fagsakId.uppercase()} ", lagretFagsakId = fagsakId)
+    }
+
+    private fun forventOpprettetMedFagsakId(
+        fagsakId: String,
+        lagretFagsakId: String,
+    ) {
+        // given
+        val søknadId = UUID.randomUUID()
+        every { manuellSøknadService.opprett(any(), any(), any(), any(), any()) } returns søknadId
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.post("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                    contentType(Json)
+                    setBody(opprettBody(fagsakId = fagsakId))
+                }
+
+            // then
+            response.status shouldBe Created
+            verify { manuellSøknadService.opprett(ident, mottattDato, journalpostId, lagretFagsakId, "123") }
+        }
     }
 
     @Test
@@ -217,7 +266,7 @@ class SaksbehandlerSøknadApiTest {
     }
 
     @Test
-    fun `POST saksbehandler-søknad returnerer 400 når fagsakId ikke er et heltall`() {
+    fun `POST saksbehandler-søknad returnerer 400 når fagsakId verken er et heltall eller en UUID`() {
         forventBadRequest(opprettBody(fagsakId = "abc"))
     }
 
@@ -294,7 +343,7 @@ class SaksbehandlerSøknadApiTest {
             json["ident"].asString() shouldBe ident
             json["mottattDato"].asString() shouldBe "2026-01-15"
             json["journalpostId"].asString() shouldBe journalpostId
-            json["fagsakId"].asLong() shouldBe fagsakId
+            json["fagsakId"].asString() shouldBe fagsakId
             json["tilstand"].asString() shouldBe "PÅBEGYNT"
         }
     }
@@ -304,7 +353,7 @@ class SaksbehandlerSøknadApiTest {
         // given
         val annenIdent = "10987654321"
         val nyeste = manuellSøknad()
-        val eldste = Søknad(ident = annenIdent, journalpostId = "1", kilde = Kilde.MANUELL, mottattDato = mottattDato, fagsakId = 1L)
+        val eldste = Søknad(ident = annenIdent, journalpostId = "1", kilde = Kilde.MANUELL, mottattDato = mottattDato, fagsakId = "1")
         every { manuellSøknadService.hentPåbegynteOpprettetAv("123") } returns listOf(nyeste, eldste)
 
         withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
@@ -322,7 +371,7 @@ class SaksbehandlerSøknadApiTest {
             json[0]["ident"].asString() shouldBe ident
             json[0]["mottattDato"].asString() shouldBe "2026-01-15"
             json[0]["journalpostId"].asString() shouldBe journalpostId
-            json[0]["fagsakId"].asLong() shouldBe fagsakId
+            json[0]["fagsakId"].asString() shouldBe fagsakId
             json[0]["tilstand"].asString() shouldBe "PÅBEGYNT"
             json[1]["søknadId"].asString() shouldBe eldste.søknadId.toString()
             verify(exactly = 1) { auditlogg.logg("123", ident, any()) }

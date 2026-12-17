@@ -19,7 +19,7 @@ class Søknad(
     val opprettetAv: String? = null,
     val mottattDato: LocalDate? = null,
     // Fagsaken papirsøknaden hører til. Bare satt for manuelt registrerte søknader.
-    val fagsakId: Long? = null,
+    val fagsakId: String? = null,
 )
 
 enum class Kilde {

@@ -98,7 +98,7 @@ internal fun Application.saksbehandlerSøknadApi(
                                 ident = request.ident,
                                 mottattDato = request.mottattDato,
                                 journalpostId = request.journalpostId.trim(),
-                                fagsakId = request.fagsakId,
+                                fagsakId = requireNotNull(normaliserFagsakId(request.fagsakId)),
                                 opprettetAv = navIdent,
                             )
                         } catch (e: JournalpostErAlleredeKobletTilSøknad) {
@@ -275,7 +275,8 @@ private fun valider(request: ManuellSoknadRequestDTO): String? =
         !gyldigIdent.matches(request.ident) -> "ident må være 11 siffer"
         request.mottattDato.isAfter(LocalDate.now()) -> "mottattDato kan ikke være i fremtiden"
         request.journalpostId.isBlank() -> "journalpostId kan ikke være tom"
-        request.fagsakId <= 0 -> "fagsakId må være større enn 0"
+        fagsystemFor(request.fagsakId) == null ->
+            "fagsakId må være et Arena-saksnummer (heltall større enn 0) eller en sak-ID fra dp-sak (UUID)"
         else -> null
     }
 

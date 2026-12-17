@@ -89,7 +89,9 @@ paths:
                 type: string
                 format: uuid
         '400':
-          description: Ugyldig ident, mottattDato i fremtiden, tom journalpostId eller fagsakId som ikke er større enn 0
+          description: |
+            Ugyldig ident, mottattDato i fremtiden, tom journalpostId, eller fagsakId som verken er et
+            Arena-saksnummer (heltall fra 1 til 2147483647 uten ledende nuller) eller en UUID fra dp-sak
         '401':
           description: Mangler eller ugyldig saksbehandlertoken
         '403':
@@ -240,10 +242,12 @@ components:
           type: string
           description: Journalposten papirsøknaden allerede er journalført på
         fagsakId:
-          type: integer
-          format: int64
-          minimum: 1
-          description: Fagsaken papirsøknaden hører til. Må være større enn 0.
+          type: string
+          description: |
+            Fagsaken papirsøknaden hører til. Enten et Arena-saksnummer (heltall fra 1 til 2147483647,
+            uten ledende nuller), som gir fagsystem ARENA, eller en sak-ID fra dp-sak (UUID), som gir
+            fagsystem DAGPENGER. Blanke tegn rundt verdien fjernes, og UUID lagres med små bokstaver.
+          example: '123456789'
       required:
         - ident
         - mottattDato
@@ -263,8 +267,8 @@ components:
         journalpostId:
           type: string
         fagsakId:
-          type: integer
-          format: int64
+          type: string
+          description: Arena-saksnummer (heltall) eller sak-ID fra dp-sak (UUID med små bokstaver)
         tilstand:
           type: string
           description: PÅBEGYNT, INNSENDT, JOURNALFØRT eller SLETTET_AV_SYSTEM
