@@ -193,6 +193,26 @@ class SøknadRepository(
             antallSlettedeRader
         }
 
+    /**
+     * Sletter søknaden bare hvis den fortsatt er en påbegynt manuell søknad i databasen.
+     * Sjekken og slettingen skjer i samme SQL-setning, slik at en samtidig innsending ikke kan
+     * journalføre søknaden mellom sjekk og sletting. Seksjoner slettes via ON DELETE CASCADE.
+     */
+    fun slettPåbegyntManuellSøknad(søknadId: UUID): Boolean =
+        transaction {
+            val antallSlettedeRader =
+                SøknadTabell.deleteWhere {
+                    (SøknadTabell.søknadId eq søknadId) and
+                        (SøknadTabell.kilde eq Kilde.MANUELL.name) and
+                        (tilstand eq PÅBEGYNT.name)
+                }
+            if (antallSlettedeRader > 0) {
+                quizOpplysningRepository.slett(søknadId)
+            }
+
+            antallSlettedeRader > 0
+        }
+
     fun verifiserAtSøknadEksistererOgTilhørerIdent(
         søknadId: UUID,
         ident: String,

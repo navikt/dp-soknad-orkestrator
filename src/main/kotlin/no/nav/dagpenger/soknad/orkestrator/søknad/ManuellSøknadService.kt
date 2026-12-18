@@ -24,8 +24,21 @@ class ManuellSøknadService(
         private val sikkerlogg = KotlinLogging.logger("tjenestekall.ManuellSøknadService")
         private const val UNIQUE_VIOLATION = "23505"
 
-        // Seksjonene finnSkjemaKode leser fra. De må finnes før søknaden kan sendes inn.
-        private val PÅKREVDE_SEKSJONER = listOf("arbeidsforhold", "din-situasjon")
+        // Seksjonene behovløserne og finnSkjemaKode leser med hentSeksjonsvarEllerKastException.
+        // De må finnes før søknaden kan sendes inn, ellers feiler behovløsningen i etterkant.
+        private val PÅKREVDE_SEKSJONER =
+            listOf(
+                "personalia",
+                "din-situasjon",
+                "arbeidsforhold",
+                "annen-pengestotte",
+                "egen-naring",
+                "utdanning",
+                "verneplikt",
+                "reell-arbeidssoker",
+                "tilleggsopplysninger",
+                "barnetillegg",
+            )
     }
 
     private lateinit var rapidsConnection: RapidsConnection
@@ -85,17 +98,20 @@ class ManuellSøknadService(
 
     /**
      * Sletter en påbegynt manuell søknad uten å publisere søknad_slettet eller søknad_endret_tilstand.
-     * Innbygger har aldri sett søknaden og skal ikke merke noe. Returnerer false hvis søknaden ikke er påbegynt.
+     * Innbygger har aldri sett søknaden og skal ikke merke noe. Returnerer false hvis søknaden ikke
+     * lenger er påbegynt i databasen.
      */
     fun slett(søknad: Søknad): Boolean {
         require(søknad.kilde == Kilde.MANUELL) { "Søknad ${søknad.søknadId} er ikke manuelt registrert" }
-        if (søknad.tilstand != Tilstand.PÅBEGYNT) {
-            logg.warn { "Manuell søknad ${søknad.søknadId} er i tilstand ${søknad.tilstand}, og skal ikke slettes" }
-            return false
+        // Tilstanden sjekkes i databasen, ikke på objektet. En samtidig innsending kan ha
+        // journalført søknaden etter at den ble lest.
+        val slettet = søknadRepository.slettPåbegyntManuellSøknad(søknad.søknadId)
+        if (slettet) {
+            SøknadMetrikker.slettet.labelValues("manuell").inc()
+        } else {
+            logg.warn { "Manuell søknad ${søknad.søknadId} er ikke lenger påbegynt, og ble ikke slettet" }
         }
-        søknadRepository.slett(søknad.søknadId, søknad.ident)
-        SøknadMetrikker.slettet.labelValues("manuell").inc()
-        return true
+        return slettet
     }
 
     fun sendInn(søknad: Søknad) {

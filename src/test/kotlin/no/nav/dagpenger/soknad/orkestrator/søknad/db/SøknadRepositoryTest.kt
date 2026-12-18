@@ -212,6 +212,74 @@ class SøknadRepositoryTest {
         opplysningRepository.hentAlle(søknadId).size shouldBe 0
     }
 
+    private fun opprettManuellSøknadMedSeksjon(): UUID {
+        val søknadId =
+            søknadRepository.opprett(
+                Søknad(
+                    randomUUID(),
+                    ident,
+                    journalpostId = "598116231",
+                    kilde = Kilde.MANUELL,
+                    opprettetAv = "Z123456",
+                    mottattDato = LocalDate.of(2026, 1, 15),
+                    fagsakId = "123456789",
+                ),
+            )
+        seksjonRepository.lagre(søknadId, ident, "din-situasjon", "{}", pdfGrunnlag = "{}")
+        return søknadId
+    }
+
+    @Test
+    fun `slettPåbegyntManuellSøknad sletter påbegynt manuell søknad og seksjonene`() {
+        // given
+        val søknadId = opprettManuellSøknadMedSeksjon()
+
+        // when
+        val slettet = søknadRepository.slettPåbegyntManuellSøknad(søknadId)
+
+        // then
+        slettet shouldBe true
+        søknadRepository.hent(søknadId) shouldBe null
+        seksjonRepository.hentSeksjonIdForAlleLagredeSeksjoner(søknadId, ident) shouldBe emptyList()
+    }
+
+    @Test
+    fun `slettPåbegyntManuellSøknad sletter ikke manuell søknad som er JOURNALFØRT`() {
+        // given
+        val søknadId = opprettManuellSøknadMedSeksjon()
+        søknadRepository.markerManuellSøknadSomJournalført(
+            søknadId = søknadId,
+            journalpostId = "598116231",
+            innsendtTidspunkt = LocalDate.of(2026, 1, 15).atStartOfDay(),
+        ) shouldBe true
+
+        // when
+        val slettet = søknadRepository.slettPåbegyntManuellSøknad(søknadId)
+
+        // then
+        slettet shouldBe false
+        søknadRepository.hent(søknadId)!!.tilstand shouldBe JOURNALFØRT
+        seksjonRepository.hentSeksjonIdForAlleLagredeSeksjoner(søknadId, ident) shouldBe listOf("din-situasjon")
+    }
+
+    @Test
+    fun `slettPåbegyntManuellSøknad sletter ikke påbegynt digital søknad`() {
+        // given
+        val søknadId = søknadRepository.opprett(Søknad(randomUUID(), ident))
+
+        // when
+        val slettet = søknadRepository.slettPåbegyntManuellSøknad(søknadId)
+
+        // then
+        slettet shouldBe false
+        søknadRepository.hent(søknadId) shouldNotBe null
+    }
+
+    @Test
+    fun `slettPåbegyntManuellSøknad returnerer false når søknaden ikke finnes`() {
+        søknadRepository.slettPåbegyntManuellSøknad(randomUUID()) shouldBe false
+    }
+
     @Test
     fun `hent returnerer null hvis søknaden ikke eksisterer`() {
         søknadRepository.hent(randomUUID()) shouldBe null

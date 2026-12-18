@@ -4,11 +4,13 @@ import com.github.navikt.tbd_libs.rapids_and_rivers.asLocalDateTime
 import com.github.navikt.tbd_libs.rapids_and_rivers.test_support.TestRapid
 import com.github.navikt.tbd_libs.rapids_and_rivers_api.RapidsConnection
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import no.nav.dagpenger.soknad.orkestrator.db.Postgres.dataSource
 import no.nav.dagpenger.soknad.orkestrator.db.Postgres.withMigratedDb
+import no.nav.dagpenger.soknad.orkestrator.metrikker.SøknadMetrikker
 import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.db.QuizOpplysningRepositoryPostgres
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadPersonaliaRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
@@ -30,6 +32,19 @@ class ManuellSøknadServiceTest {
     private val saksbehandler = "Z123456"
     private val fagsakId = "123456789"
     private lateinit var søknadService: SøknadService
+    private val allePåkrevdeSeksjoner =
+        listOf(
+            "personalia",
+            "din-situasjon",
+            "arbeidsforhold",
+            "annen-pengestotte",
+            "egen-naring",
+            "utdanning",
+            "verneplikt",
+            "reell-arbeidssoker",
+            "tilleggsopplysninger",
+            "barnetillegg",
+        )
 
     @BeforeTest
     fun setup() {
@@ -55,21 +70,32 @@ class ManuellSøknadServiceTest {
         fagsakId: String = this.fagsakId,
     ): Søknad {
         val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, opprettetAv)
-        seksjonRepository.lagre(
-            søknadId = søknadId,
-            ident = ident,
-            seksjonId = "arbeidsforhold",
-            seksjonsvar = """{"registrerteArbeidsforhold":[{"hvordanHarDetteArbeidsforholdetEndretSeg":"jegErPermittert"}]}""",
-            pdfGrunnlag = "{}",
-        )
-        seksjonRepository.lagre(
-            søknadId = søknadId,
-            ident = ident,
-            seksjonId = "din-situasjon",
-            seksjonsvar = """{"harDuMottattDagpengerFraNavILøpetAvDeSiste52Ukene":"$harMottattDagpengerSiste52Uker"}""",
-            pdfGrunnlag = "{}",
-        )
+        lagreSeksjoner(søknadId, allePåkrevdeSeksjoner, harMottattDagpengerSiste52Uker)
         return manuellSøknadService.hent(søknadId)!!
+    }
+
+    private fun lagreSeksjoner(
+        søknadId: UUID,
+        seksjonIder: List<String>,
+        harMottattDagpengerSiste52Uker: String = "nei",
+    ) {
+        seksjonIder.forEach { seksjonId ->
+            val seksjonsvar =
+                when (seksjonId) {
+                    "arbeidsforhold" ->
+                        """{"registrerteArbeidsforhold":[{"hvordanHarDetteArbeidsforholdetEndretSeg":"jegErPermittert"}]}"""
+                    "din-situasjon" ->
+                        """{"harDuMottattDagpengerFraNavILøpetAvDeSiste52Ukene":"$harMottattDagpengerSiste52Uker"}"""
+                    else -> "{}"
+                }
+            seksjonRepository.lagre(
+                søknadId = søknadId,
+                ident = ident,
+                seksjonId = seksjonId,
+                seksjonsvar = seksjonsvar,
+                pdfGrunnlag = "{}",
+            )
+        }
     }
 
     @Test
@@ -281,7 +307,7 @@ class ManuellSøknadServiceTest {
             }
 
         // then
-        feil.manglendeSeksjoner shouldBe listOf("arbeidsforhold", "din-situasjon")
+        feil.manglendeSeksjoner shouldBe allePåkrevdeSeksjoner
         søknadRepository.hent(søknadId)!!.tilstand shouldBe Tilstand.PÅBEGYNT
         testRapid.inspektør.size shouldBe 0
     }
@@ -290,13 +316,7 @@ class ManuellSøknadServiceTest {
     fun `sendInn feiler med ManuellSøknadErUfullstendig når bare din-situasjon mangler`() {
         // given
         val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, saksbehandler)
-        seksjonRepository.lagre(
-            søknadId = søknadId,
-            ident = ident,
-            seksjonId = "arbeidsforhold",
-            seksjonsvar = """{"registrerteArbeidsforhold":[]}""",
-            pdfGrunnlag = "{}",
-        )
+        lagreSeksjoner(søknadId, allePåkrevdeSeksjoner - "din-situasjon")
         val søknad = manuellSøknadService.hent(søknadId)!!
 
         // when
@@ -307,6 +327,25 @@ class ManuellSøknadServiceTest {
 
         // then
         feil.manglendeSeksjoner shouldBe listOf("din-situasjon")
+        testRapid.inspektør.size shouldBe 0
+    }
+
+    @Test
+    fun `sendInn feiler med ManuellSøknadErUfullstendig når seksjoner bare behovløserne leser mangler`() {
+        // given
+        val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, saksbehandler)
+        lagreSeksjoner(søknadId, allePåkrevdeSeksjoner - "egen-naring" - "barnetillegg")
+        val søknad = manuellSøknadService.hent(søknadId)!!
+
+        // when
+        val feil =
+            shouldThrow<ManuellSøknadErUfullstendig> {
+                manuellSøknadService.sendInn(søknad)
+            }
+
+        // then
+        feil.manglendeSeksjoner shouldBe listOf("egen-naring", "barnetillegg")
+        søknadRepository.hent(søknadId)!!.tilstand shouldBe Tilstand.PÅBEGYNT
         testRapid.inspektør.size shouldBe 0
     }
 
@@ -337,6 +376,24 @@ class ManuellSøknadServiceTest {
         slettet shouldBe true
         søknadRepository.hent(søknad.søknadId) shouldBe null
         testRapid.inspektør.size shouldBe 0
+    }
+
+    @Test
+    fun `slett sletter ikke søknad som ble sendt inn etter at den ble lest, og øker ikke metrikken`() {
+        // given
+        val lestFørInnsending = opprettOgFyllUt()
+        manuellSøknadService.sendInn(lestFørInnsending)
+        val antallSlettetFør = SøknadMetrikker.slettet.labelValues("manuell").get()
+
+        // when
+        val slettet = manuellSøknadService.slett(lestFørInnsending)
+
+        // then
+        slettet shouldBe false
+        søknadRepository.hent(lestFørInnsending.søknadId)!!.tilstand shouldBe Tilstand.JOURNALFØRT
+        seksjonRepository.hentSeksjonIdForAlleLagredeSeksjoner(lestFørInnsending.søknadId, ident) shouldContainExactlyInAnyOrder
+            allePåkrevdeSeksjoner
+        SøknadMetrikker.slettet.labelValues("manuell").get() shouldBe antallSlettetFør
     }
 
     @Test

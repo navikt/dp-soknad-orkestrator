@@ -2,7 +2,6 @@ package no.nav.dagpenger.soknad.orkestrator.søknad
 
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
 import io.ktor.http.HttpStatusCode.Companion.Created
-import io.ktor.http.HttpStatusCode.Companion.Forbidden
 import io.ktor.http.HttpStatusCode.Companion.NotFound
 import io.ktor.http.HttpStatusCode.Companion.OK
 import io.ktor.server.application.Application
@@ -148,13 +147,13 @@ internal fun Application.søknadApi(
 
 /**
  * Manuelt registrerte søknader (papirsøknader) skal bare håndteres via saksbehandlerrutene.
- * Svarer 403 og returnerer true hvis søknaden er manuell.
+ * Svarer 404 og returnerer true hvis søknaden er manuell. Svaret skal ikke avsløre at søknaden finnes.
  */
 internal suspend fun RoutingContext.avvisManuellSøknad(
     søknadService: SøknadService,
     søknadId: UUID,
 ): Boolean {
     if (!søknadService.erManuellSøknad(søknadId)) return false
-    call.respond(Forbidden, "Søknad $søknadId er registrert av saksbehandler og er ikke tilgjengelig her")
+    call.respond(NotFound, "Fant ikke søknad $søknadId")
     return true
 }

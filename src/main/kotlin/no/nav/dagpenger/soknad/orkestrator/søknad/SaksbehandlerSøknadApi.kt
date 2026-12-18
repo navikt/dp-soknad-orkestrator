@@ -43,6 +43,9 @@ import java.time.LocalDate
 private val logg = KotlinLogging.logger {}
 private val gyldigIdent = Regex("^\\d{11}$")
 
+// Kolonnen er VARCHAR(32), og dp-behandling leser journalpostId som tall
+private val gyldigJournalpostId = Regex("^\\d{1,32}$")
+
 /**
  * Rutemaler som sendes til St. Peter som originRoute. St. Peter godtar bare ASCII i segmentene,
  * derfor `{soknadId}` og ikke `{søknadId}` som i Ktor-rutene.
@@ -388,7 +391,7 @@ private fun valider(request: ManuellSoknadRequestDTO): String? =
     when {
         !gyldigIdent.matches(request.ident) -> "ident må være 11 siffer"
         request.mottattDato.isAfter(LocalDate.now()) -> "mottattDato kan ikke være i fremtiden"
-        request.journalpostId.isBlank() -> "journalpostId kan ikke være tom"
+        !gyldigJournalpostId.matches(request.journalpostId.trim()) -> "journalpostId må bare inneholde sifre"
         fagsystemFor(request.fagsakId) == null ->
             "fagsakId må være et Arena-saksnummer (heltall større enn 0) eller en sak-ID fra dp-sak (UUID)"
 

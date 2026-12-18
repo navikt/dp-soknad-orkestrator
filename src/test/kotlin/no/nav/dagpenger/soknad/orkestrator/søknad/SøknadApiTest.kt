@@ -2,6 +2,7 @@ package no.nav.dagpenger.soknad.orkestrator.søknad
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
@@ -10,11 +11,11 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType.Application.Json
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
 import io.ktor.http.HttpStatusCode.Companion.Created
-import io.ktor.http.HttpStatusCode.Companion.Forbidden
 import io.ktor.http.HttpStatusCode.Companion.InternalServerError
 import io.ktor.http.HttpStatusCode.Companion.NotFound
 import io.ktor.http.HttpStatusCode.Companion.OK
@@ -516,7 +517,7 @@ class SøknadApiTest {
     }
 
     @Test
-    fun `tokenX-søknadsrutene gir ikke tilgang til manuelt registrerte søknader`() {
+    fun `tokenX-søknadsrutene svarer 404 for manuelt registrerte søknader`() {
         // given
         val søknadId = randomUUID()
         every { søknadService.erManuellSøknad(søknadId) } returns true
@@ -539,12 +540,14 @@ class SøknadApiTest {
                 }
 
             // then
-            sendInn.status shouldBe Forbidden
-            slett.status shouldBe Forbidden
-            progress.status shouldBe Forbidden
-            dokumentasjonskrav.status shouldBe Forbidden
-            sistOppdatert.status shouldBe Forbidden
-            personalia.status shouldBe Forbidden
+            sendInn.status shouldBe NotFound
+            slett.status shouldBe NotFound
+            progress.status shouldBe NotFound
+            dokumentasjonskrav.status shouldBe NotFound
+            sistOppdatert.status shouldBe NotFound
+            personalia.status shouldBe NotFound
+            sendInn.bodyAsText() shouldBe "Fant ikke søknad $søknadId"
+            sendInn.bodyAsText() shouldNotContain "saksbehandler"
             verify(exactly = 0) { søknadService.sendInn(any(), any()) }
             verify(exactly = 0) { søknadService.slettSøknadOgInkrementerMetrikk(any(), any(), any()) }
             verify(exactly = 0) { søknadService.lagrePersonalia(any()) }

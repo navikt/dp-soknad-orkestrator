@@ -2,15 +2,16 @@ package no.nav.dagpenger.soknad.orkestrator.søknad.seksjon
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
-import io.ktor.http.HttpStatusCode.Companion.Forbidden
 import io.ktor.http.HttpStatusCode.Companion.InternalServerError
 import io.ktor.http.HttpStatusCode.Companion.NotFound
 import io.ktor.http.HttpStatusCode.Companion.OK
@@ -371,7 +372,7 @@ class SeksjonApiTest {
     }
 
     @Test
-    fun `tokenX-seksjonsrutene gir ikke tilgang til manuelt registrerte søknader`() {
+    fun `tokenX-seksjonsrutene svarer 404 for manuelt registrerte søknader`() {
         // given
         val søknadId = "e857fa6d-b004-4e11-84df-ed7a17801ff7"
         val søknadService = mockk<SøknadService>(relaxed = true)
@@ -396,9 +397,11 @@ class SeksjonApiTest {
                 }
 
             // then
-            hentSeksjon.status shouldBe Forbidden
-            hentAlle.status shouldBe Forbidden
-            lagre.status shouldBe Forbidden
+            hentSeksjon.status shouldBe NotFound
+            hentAlle.status shouldBe NotFound
+            lagre.status shouldBe NotFound
+            hentSeksjon.bodyAsText() shouldBe "Fant ikke søknad $søknadId"
+            hentSeksjon.bodyAsText() shouldNotContain "saksbehandler"
             verify(exactly = 0) { seksjonService.lagre(any(), any(), any(), any(), any(), any()) }
         }
     }

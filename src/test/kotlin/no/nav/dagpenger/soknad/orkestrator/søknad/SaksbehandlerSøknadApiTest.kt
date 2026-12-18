@@ -406,7 +406,57 @@ class SaksbehandlerSøknadApiTest {
 
     @Test
     fun `POST saksbehandler-søknad returnerer 400 når journalpostId er tom`() {
-        forventBadRequest(opprettBody(journalpostId = "  "))
+        forventBadRequest(opprettBody(journalpostId = "  "), "journalpostId må bare inneholde sifre")
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 400 når journalpostId inneholder en bokstav`() {
+        forventBadRequest(opprettBody(journalpostId = "59811623l"), "journalpostId må bare inneholde sifre")
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 400 når journalpostId er lengre enn 32 tegn`() {
+        forventBadRequest(opprettBody(journalpostId = "1".repeat(33)), "journalpostId må bare inneholde sifre")
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad godtar journalpostId på 32 sifre`() {
+        // given
+        val langJournalpostId = "1".repeat(32)
+        every { manuellSøknadService.opprett(ident, mottattDato, langJournalpostId, fagsakId, "123") } returns UUID.randomUUID()
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.post("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                    contentType(Json)
+                    setBody(opprettBody(journalpostId = langJournalpostId))
+                }
+
+            // then
+            response.status shouldBe Created
+        }
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad trimmer journalpostId før lagring`() {
+        // given
+        every { manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, "123") } returns UUID.randomUUID()
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.post("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                    contentType(Json)
+                    setBody(opprettBody(journalpostId = " $journalpostId "))
+                }
+
+            // then
+            response.status shouldBe Created
+            verify { manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, "123") }
+        }
     }
 
     @Test
@@ -439,7 +489,10 @@ class SaksbehandlerSøknadApiTest {
         }
     }
 
-    private fun forventBadRequest(body: Map<String, Any?>) {
+    private fun forventBadRequest(
+        body: Map<String, Any?>,
+        forventetMelding: String? = null,
+    ) {
         withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
             // when
             val response =
@@ -451,6 +504,7 @@ class SaksbehandlerSøknadApiTest {
 
             // then
             response.status shouldBe BadRequest
+            forventetMelding?.let { response.bodyAsText() shouldBe it }
             verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any(), any()) }
             coVerify(exactly = 0) { stPeter.vedTilgangTilPerson(any(), any(), any(), any()) }
         }
@@ -788,7 +842,7 @@ class SaksbehandlerSøknadApiTest {
         val søknad = manuellSøknad()
         every { manuellSøknadService.hent(søknad.søknadId) } returns søknad
         every { manuellSøknadService.sendInn(søknad) } throws
-            ManuellSøknadErUfullstendig(søknad.søknadId, listOf("arbeidsforhold", "din-situasjon"))
+            ManuellSøknadErUfullstendig(søknad.søknadId, listOf("personalia", "egen-naring", "barnetillegg"))
 
         withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
             // when
@@ -799,7 +853,7 @@ class SaksbehandlerSøknadApiTest {
 
             // then
             response.status shouldBe BadRequest
-            response.bodyAsText() shouldContain "arbeidsforhold, din-situasjon"
+            response.bodyAsText() shouldContain "personalia, egen-naring, barnetillegg"
         }
     }
 

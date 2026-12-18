@@ -90,8 +90,8 @@ paths:
                 format: uuid
         '400':
           description: |
-            Ugyldig ident, mottattDato i fremtiden, tom journalpostId, eller fagsakId som verken er et
-            Arena-saksnummer (heltall fra 1 til 2147483647 uten ledende nuller) eller en UUID fra dp-sak
+            Ugyldig ident, mottattDato i fremtiden, journalpostId som ikke bare består av sifre (1–32 tegn),
+            eller fagsakId som verken er et Arena-saksnummer (heltall fra 1 til 2147483647 uten ledende nuller) eller en UUID fra dp-sak
         '401':
           description: Mangler eller ugyldig saksbehandlertoken
         '403':
@@ -131,7 +131,10 @@ paths:
         '200':
           description: Søknaden er sendt inn
         '400':
-          description: Søknaden mangler seksjonene arbeidsforhold eller din-situasjon
+          description: |
+            Søknaden mangler minst én av seksjonene personalia, din-situasjon, arbeidsforhold,
+            annen-pengestotte, egen-naring, utdanning, verneplikt, reell-arbeidssoker,
+            tilleggsopplysninger og barnetillegg
         '401':
           description: Mangler eller ugyldig saksbehandlertoken
         '403':
@@ -243,7 +246,11 @@ components:
           description: Datoen papirsøknaden ble mottatt. Kan ikke være i fremtiden.
         journalpostId:
           type: string
-          description: Journalposten papirsøknaden allerede er journalført på
+          pattern: '^\d{1,32}$'
+          description: |
+            Journalposten papirsøknaden allerede er journalført på. Bare sifre, 1–32 tegn.
+            Mellomrom før og etter fjernes før validering og lagring.
+          example: '598116231'
         fagsakId:
           type: string
           description: |
