@@ -4,6 +4,7 @@ import com.github.navikt.tbd_libs.rapids_and_rivers_api.RapidsConnection
 import io.github.oshai.kotlinlogging.KotlinLogging
 import no.nav.dagpenger.soknad.orkestrator.søknad.Dokument
 import no.nav.dagpenger.soknad.orkestrator.søknad.Dokumentvariant
+import no.nav.dagpenger.soknad.orkestrator.søknad.Kilde
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadService
 import no.nav.dagpenger.soknad.orkestrator.søknad.Tilstand
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
@@ -41,6 +42,9 @@ class SeksjonService(
         logg.info { "Lagrer seksjon $seksjonId" }
         sikkerlogg.info { "Lagrer seksjon $seksjonId, for ident: $ident, med svar: $seksjonsvar, dokumentasjonskrav: $dokumentasjonskrav" }
         seksjonRepository.lagre(søknadId, ident, seksjonId, seksjonsvar, dokumentasjonskrav, pdfGrunnlag)
+
+        // Manuelt registrerte papirsøknader er ikke påbegynte digitale søknader og skal ikke telle i statistikken
+        if (søknadRepository.hentKilde(søknadId) == Kilde.MANUELL) return
 
         val seksjon = seksjonRepository.hentSeksjonMetadata(søknadId, ident, seksjonId)
 

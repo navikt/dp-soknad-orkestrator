@@ -27,8 +27,30 @@ internal fun ApplicationRequest.jwt(): String =
         (authHeader as? HttpAuthHeader.Single)?.blob ?: throw IllegalArgumentException("JWT not found")
     }
 
+/**
+ * Det innkommende bearer-tokenet uten "Bearer "-prefiks, eller null hvis Authorization-headeren mangler,
+ * ikke kan parses eller ikke er et bearer-token.
+ */
+internal fun ApplicationRequest.bearerTokenOrNull(): String? =
+    runCatching { parseAuthorizationHeader() }
+        .getOrNull()
+        .let { it as? HttpAuthHeader.Single }
+        ?.takeIf { it.authScheme.equals("Bearer", ignoreCase = true) }
+        ?.blob
+
 internal fun ApplicationCall.optionalIdent(): String? =
     requireNotNull(this.authentication.principal<JWTPrincipal>()).payload.claims["pid"]?.asString()
+
+internal fun ApplicationCall.navIdent(): String =
+    requireNotNull(
+        this.authentication
+            .principal<JWTPrincipal>()
+            ?.payload
+            ?.getClaim("NAVident")
+            ?.asString(),
+    ) {
+        "Token må inneholde NAVident for saksbehandler"
+    }
 
 internal fun ApplicationCall.issuer() =
     issuerFromString(
