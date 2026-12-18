@@ -585,6 +585,27 @@ class SaksbehandlerSøknadApiTest {
     }
 
     @Test
+    fun `POST saksbehandler-søknad med søknadId returnerer 400 med manglende seksjoner når søknaden er ufullstendig`() {
+        // given
+        val søknad = manuellSøknad()
+        every { manuellSøknadService.hent(søknad.søknadId) } returns søknad
+        every { manuellSøknadService.sendInn(søknad) } throws
+            ManuellSøknadErUfullstendig(søknad.søknadId, listOf("arbeidsforhold", "din-situasjon"))
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.post("/saksbehandler/soknad/${søknad.søknadId}") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                }
+
+            // then
+            response.status shouldBe BadRequest
+            response.bodyAsText() shouldContain "arbeidsforhold, din-situasjon"
+        }
+    }
+
+    @Test
     fun `PUT saksbehandler-seksjon lagrer seksjon med søknadens ident`() {
         // given
         val søknad = manuellSøknad()

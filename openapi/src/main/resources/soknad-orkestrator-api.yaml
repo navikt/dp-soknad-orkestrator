@@ -130,6 +130,8 @@ paths:
       responses:
         '200':
           description: Søknaden er sendt inn
+        '400':
+          description: Søknaden mangler seksjonene arbeidsforhold eller din-situasjon
         '401':
           description: Mangler eller ugyldig saksbehandlertoken
         '403':

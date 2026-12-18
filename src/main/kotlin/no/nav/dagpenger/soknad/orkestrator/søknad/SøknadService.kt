@@ -167,6 +167,11 @@ class SøknadService(
         ident: String,
     ) = seksjonRepository.hentDokumentasjonskrav(søknadId, ident)
 
+    fun hentLagredeSeksjonIder(
+        søknadId: UUID,
+        ident: String,
+    ): List<String> = seksjonRepository.hentSeksjonIdForAlleLagredeSeksjoner(søknadId, ident)
+
     fun finnSendSenereDokumentasjonskraveneForEnSøknad(
         søknadId: UUID,
         ident: String,

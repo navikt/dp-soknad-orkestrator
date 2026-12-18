@@ -22,6 +22,9 @@ class ManuellSøknadService(
         private val logg = KotlinLogging.logger {}
         private val sikkerlogg = KotlinLogging.logger("tjenestekall.ManuellSøknadService")
         private const val UNIQUE_VIOLATION = "23505"
+
+        // Seksjonene finnSkjemaKode leser fra. De må finnes før søknaden kan sendes inn.
+        private val PÅKREVDE_SEKSJONER = listOf("arbeidsforhold", "din-situasjon")
     }
 
     private lateinit var rapidsConnection: RapidsConnection
@@ -106,6 +109,12 @@ class ManuellSøknadService(
         val fagsystem = requireNotNull(fagsystemFor(fagsakId)) { "Manuell søknad ${søknad.søknadId} har ugyldig fagsakId" }
 
         // Regnes ut før tilstanden endres, slik at en ufullstendig søknad ikke blir stående som journalført.
+        // finnSkjemaKode krever at seksjonene finnes, ellers feiler den med en uventet exception.
+        val manglendeSeksjoner =
+            PÅKREVDE_SEKSJONER - søknadService.hentLagredeSeksjonIder(søknad.søknadId, søknad.ident).toSet()
+        if (manglendeSeksjoner.isNotEmpty()) {
+            throw ManuellSøknadErUfullstendig(søknad.søknadId, manglendeSeksjoner)
+        }
         val skjemakode = søknadService.finnSkjemaKode(søknad.ident, søknad.søknadId)
 
         val melding =
@@ -153,3 +162,8 @@ class ManuellSøknadKanIkkeSendesInn(
     søknadId: UUID,
     tilstand: Tilstand,
 ) : RuntimeException("Manuell søknad $søknadId kan ikke sendes inn i tilstand $tilstand")
+
+class ManuellSøknadErUfullstendig(
+    søknadId: UUID,
+    val manglendeSeksjoner: List<String>,
+) : RuntimeException("Manuell søknad $søknadId mangler seksjonene ${manglendeSeksjoner.joinToString()}")

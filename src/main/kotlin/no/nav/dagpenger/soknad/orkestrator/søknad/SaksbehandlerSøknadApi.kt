@@ -127,6 +127,13 @@ internal fun Application.saksbehandlerSøknadApi(
                     } catch (_: ManuellSøknadKanIkkeSendesInn) {
                         call.respond(Conflict, "Søknad ${søknad.søknadId} er ikke påbegynt og kan ikke sendes inn")
                         return@post
+                    } catch (e: ManuellSøknadErUfullstendig) {
+                        call.respond(
+                            BadRequest,
+                            "Søknad ${søknad.søknadId} kan ikke sendes inn før disse seksjonene er fylt ut: " +
+                                e.manglendeSeksjoner.joinToString(),
+                        )
+                        return@post
                     }
                     call.respond(OK)
                 }

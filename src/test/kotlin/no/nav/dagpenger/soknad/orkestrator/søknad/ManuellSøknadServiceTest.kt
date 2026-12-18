@@ -269,6 +269,48 @@ class ManuellSøknadServiceTest {
     }
 
     @Test
+    fun `sendInn feiler med ManuellSøknadErUfullstendig når seksjonene mangler, og lar søknaden stå som PÅBEGYNT`() {
+        // given
+        val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, saksbehandler)
+        val søknad = manuellSøknadService.hent(søknadId)!!
+
+        // when
+        val feil =
+            shouldThrow<ManuellSøknadErUfullstendig> {
+                manuellSøknadService.sendInn(søknad)
+            }
+
+        // then
+        feil.manglendeSeksjoner shouldBe listOf("arbeidsforhold", "din-situasjon")
+        søknadRepository.hent(søknadId)!!.tilstand shouldBe Tilstand.PÅBEGYNT
+        testRapid.inspektør.size shouldBe 0
+    }
+
+    @Test
+    fun `sendInn feiler med ManuellSøknadErUfullstendig når bare din-situasjon mangler`() {
+        // given
+        val søknadId = manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, saksbehandler)
+        seksjonRepository.lagre(
+            søknadId = søknadId,
+            ident = ident,
+            seksjonId = "arbeidsforhold",
+            seksjonsvar = """{"registrerteArbeidsforhold":[]}""",
+            pdfGrunnlag = "{}",
+        )
+        val søknad = manuellSøknadService.hent(søknadId)!!
+
+        // when
+        val feil =
+            shouldThrow<ManuellSøknadErUfullstendig> {
+                manuellSøknadService.sendInn(søknad)
+            }
+
+        // then
+        feil.manglendeSeksjoner shouldBe listOf("din-situasjon")
+        testRapid.inspektør.size shouldBe 0
+    }
+
+    @Test
     fun `sendInn feiler når søknaden allerede er sendt inn`() {
         // given
         val søknad = opprettOgFyllUt()
