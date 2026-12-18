@@ -160,12 +160,13 @@ paths:
       - $ref: '#/components/parameters/SoknadId'
     get:
       summary: Hent personalia for personen søknaden gjelder. Samme format som GET /personalia
-      description: Kontonummer er alltid null. Saksbehandler fyller det inn fra papirsøknaden.
+      description: Kontonummer er alltid null.
       responses:
         '200':
           description: Personalia
     put:
       summary: Lagre personalia på søknaden. Samme body som PUT /soknad/{søknadId}/personalia
+      description: Kontonummer lagres alltid som null. Saksbehandler kan ikke sette kontonummer på en annen person.
       responses:
         '200':
           description: Personalia er lagret
