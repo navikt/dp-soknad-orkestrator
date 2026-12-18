@@ -2,6 +2,7 @@ package no.nav.dagpenger.soknad.orkestrator.søknad.melding
 
 import com.github.navikt.tbd_libs.rapids_and_rivers.JsonMessage
 import no.nav.dagpenger.soknad.orkestrator.søknad.Fagsystem
+import no.nav.dagpenger.soknad.orkestrator.søknad.hentTittelForSkjemaKode
 import java.time.LocalDate
 import java.util.UUID
 
@@ -28,7 +29,7 @@ class MeldingOmInnsendingFerdigstilt(
                     "journalpostId" to journalpostId,
                     "datoRegistrert" to mottattDato.atStartOfDay(),
                     "skjemaKode" to "NAV $skjemakode",
-                    "tittel" to tittel(),
+                    "tittel" to hentTittelForSkjemaKode(skjemakode),
                     "type" to type(),
                     "fagsakId" to fagsakId,
                     "fagsystem" to fagsystem.name,
@@ -40,15 +41,6 @@ class MeldingOmInnsendingFerdigstilt(
         )
 
     private fun type(): String = if (skjemakode.startsWith("04-16")) "Gjenopptak" else "NySøknad"
-
-    private fun tittel(): String =
-        when (skjemakode) {
-            "04-01.03" -> "Søknad om dagpenger (ikke permittert)"
-            "04-01.04" -> "Søknad om dagpenger ved permittering"
-            "04-16.03" -> "Søknad om gjenopptak av dagpenger"
-            "04-16.04" -> "Søknad om gjenopptak av dagpenger ved permittering"
-            else -> error("Ukjent skjemakode $skjemakode for søknad $søknadId")
-        }
 
     companion object {
         const val EVENT_NAME = "innsending_ferdigstilt"
