@@ -43,7 +43,7 @@ private val gyldigIdent = Regex("^\\d{11}$")
  * Alle ruter med søknadId krever at søknaden har kilde MANUELL og at saksbehandler har tilgang til personen.
  * Rutene bruker søknadens ident, ikke identen i tokenet, og gjenbruker de vanlige tjenestene.
  *
- * Personalia og barn hentes fra PDL med maskintoken. Kontonummer hentes ikke (alltid null).
+ * Personalia og barn hentes fra PDL med maskintoken. Kontonummer hentes ikke og lagres ikke (alltid null).
  */
 internal fun Application.saksbehandlerSøknadApi(
     manuellSøknadService: ManuellSøknadService,
@@ -157,7 +157,7 @@ internal fun Application.saksbehandlerSøknadApi(
                                 // Tokenet brukes ikke av maskintoken-provideren, men sendes med slik at
                                 // PersonService kan bruke OBO senere uten endringer her.
                                 person = personService.hentPerson(søknad.ident, call.request.jwt()),
-                                // Kontonummer for andre personer krever eget oppslag. Saksbehandler fyller det inn.
+                                // Kontonummer for andre personer krever eget oppslag. Saksbehandler kan ikke sette det.
                                 kontonummer = null,
                             ),
                         )
@@ -165,7 +165,9 @@ internal fun Application.saksbehandlerSøknadApi(
                     put {
                         val søknad = manuellSøknadMedTilgang("lagre personalia") ?: return@put
                         val body = call.receive<PutSøknadPersonaliaRequestBody>()
-                        søknadService.lagrePersonalia(body.tilSøknadPersonalia(søknad.søknadId, søknad.ident))
+                        // Saksbehandler skal ikke kunne sette kontonummer på en annen person. Det klienten sender, ignoreres.
+                        val personalia = body.tilSøknadPersonalia(søknad.søknadId, søknad.ident).copy(kontonummer = null)
+                        søknadService.lagrePersonalia(personalia)
                         call.respond(OK)
                     }
                 }

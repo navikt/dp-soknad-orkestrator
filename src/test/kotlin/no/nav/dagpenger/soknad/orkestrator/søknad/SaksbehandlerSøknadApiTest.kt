@@ -553,6 +553,37 @@ class SaksbehandlerSøknadApiTest {
     }
 
     @Test
+    fun `PUT saksbehandler-personalia lagrer alltid kontonummer null selv om klienten sender kontonummer`() {
+        // given
+        val søknad = manuellSøknad()
+        every { manuellSøknadService.hent(søknad.søknadId) } returns søknad
+        val lagret = slot<SøknadPersonalia>()
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.put("/saksbehandler/soknad/${søknad.søknadId}/personalia") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                    contentType(Json)
+                    setBody(
+                        PutSøknadPersonaliaRequestBody(
+                            fornavn = "fornavn",
+                            etternavn = "etternavn",
+                            alder = "26",
+                            kontonummer = "12345678903",
+                        ),
+                    )
+                }
+
+            // then
+            response.status shouldBe OK
+            verify { søknadService.lagrePersonalia(capture(lagret)) }
+            lagret.captured.kontonummer shouldBe null
+            lagret.captured.fornavn shouldBe "fornavn"
+        }
+    }
+
+    @Test
     fun `GET saksbehandler-personalia slår opp søknadens ident og returnerer kontonummer null`() {
         // given
         val søknad = manuellSøknad()
