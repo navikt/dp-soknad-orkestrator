@@ -137,6 +137,83 @@ class SaksbehandlerSøknadApiTest {
     }
 
     @Test
+    fun `POST saksbehandler-søknad returnerer 401 når tokenet mangler saksbehandlergruppe`() {
+        // given
+        val token = testAzureADToken(claims = mapOf("NAVident" to "123", "groups" to listOf("en-annen-gruppe")))
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.post("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    contentType(Json)
+                    setBody(opprettBody())
+                }
+
+            // then
+            response.status shouldBe Unauthorized
+            verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 401 når tokenet mangler groups-claim`() {
+        // given
+        val token = testAzureADToken(claims = mapOf("NAVident" to "123"))
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.post("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    contentType(Json)
+                    setBody(opprettBody())
+                }
+
+            // then
+            response.status shouldBe Unauthorized
+        }
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad returnerer 401 når tokenet mangler NAVident`() {
+        // given
+        val token = testAzureADToken(claims = mapOf("groups" to listOf("saksbehandler")))
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.post("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    contentType(Json)
+                    setBody(opprettBody())
+                }
+
+            // then
+            response.status shouldBe Unauthorized
+            verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun `GET saksbehandler-søknad uten søknadId returnerer 401 når tokenet mangler NAVident`() {
+        // given
+        val token = testAzureADToken(claims = mapOf("groups" to listOf("saksbehandler")))
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.get("/saksbehandler/soknad") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                }
+
+            // then
+            response.status shouldBe Unauthorized
+            verify(exactly = 0) { manuellSøknadService.hentPåbegynteOpprettetAv(any()) }
+        }
+    }
+
+    @Test
     fun `POST saksbehandler-søknad oppretter manuell søknad og returnerer 201 med søknadId`() {
         // given
         val søknadId = UUID.randomUUID()

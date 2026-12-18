@@ -94,9 +94,9 @@ object AuthFactory {
 
         val saksbehandlerGruppe: String = Configuration.properties[Configuration.Grupper.saksbehandler]
 
-        validate { jwtClaims ->
-            jwtClaims.måInneholde(ADGruppe = saksbehandlerGruppe)
-            JWTPrincipal(jwtClaims.payload)
+        // Returnerer null (401) i stedet for å kaste, slik at manglende gruppe eller NAVident ikke gir 500.
+        validate { credential ->
+            if (credential.erSaksbehandler(saksbehandlerGruppe)) JWTPrincipal(credential.payload) else null
         }
     }
 
@@ -121,12 +121,22 @@ object AuthFactory {
         return erApp
     }
 
-    private fun JWTCredential.måInneholde(ADGruppe: String) =
-        require(
-            this.payload.claims["groups"]
+    private fun JWTCredential.erSaksbehandler(saksbehandlerGruppe: String): Boolean {
+        val harGruppe =
+            payload
+                .getClaim("groups")
                 ?.asList(String::class.java)
-                ?.contains(ADGruppe) ?: false,
-        ) { "Mangler tilgang" }
+                ?.contains(saksbehandlerGruppe) ?: false
+        if (!harGruppe) {
+            logger.warn { "Credential mangler saksbehandlergruppe" }
+            return false
+        }
+        if (payload.getClaim("NAVident")?.asString().isNullOrBlank()) {
+            logger.warn { "Credential mangler NAVident" }
+            return false
+        }
+        return true
+    }
 
     private fun jwkProvider(url: URL) =
         JwkProviderBuilder(url)
