@@ -1,6 +1,8 @@
 package no.nav.dagpenger.soknad.orkestrator.søknad
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -11,7 +13,9 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType.Application.Json
+import io.ktor.http.ContentType.Application.ProblemJson
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
 import io.ktor.http.HttpStatusCode.Companion.Conflict
 import io.ktor.http.HttpStatusCode.Companion.Created
@@ -30,10 +34,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
-import no.nav.dagpenger.soknad.orkestrator.api.auth.Auditlogg
+import kotlinx.coroutines.runBlocking
+import no.dagpenger.stpeter.plugin.StPeterConfig
+import no.dagpenger.stpeter.plugin.StPeterPlugin
+import no.dagpenger.stpeter.plugin.TilgangAvvistException
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAd
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.tokenX
-import no.nav.dagpenger.soknad.orkestrator.api.auth.SaksbehandlerTilgang
 import no.nav.dagpenger.soknad.orkestrator.barn.BarnService
 import no.nav.dagpenger.soknad.orkestrator.config.objectMapper
 import no.nav.dagpenger.soknad.orkestrator.personalia.PersonDto
@@ -44,6 +50,7 @@ import no.nav.dagpenger.soknad.orkestrator.utils.TestApplication.testTokenXToken
 import no.nav.dagpenger.soknad.orkestrator.utils.TestApplication.withMockAuthServerAndTestApplication
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.net.URI
 import java.time.LocalDate
 import java.util.UUID
 
@@ -53,13 +60,13 @@ class SaksbehandlerSøknadApiTest {
     private val seksjonService = mockk<SeksjonService>(relaxed = true)
     private val personService = mockk<PersonService>(relaxed = true)
     private val barnService = mockk<BarnService>(relaxed = true)
-    private val auditlogg = mockk<Auditlogg>(relaxed = true)
+    private val stPeter = mockk<StPeterPlugin>(relaxed = true)
     private val ident = "12345678910"
     private val journalpostId = "598116231"
     private val mottattDato = LocalDate.of(2026, 1, 15)
     private val fagsakId = "123456789"
 
-    private fun testModule(tilgang: SaksbehandlerTilgang = SaksbehandlerTilgang(clusterName = "dev-gcp")): Application.() -> Unit =
+    private fun testModule(): Application.() -> Unit =
         {
             install(Authentication) {
                 jwt("azureAd") {
@@ -75,19 +82,37 @@ class SaksbehandlerSøknadApiTest {
                 seksjonService = seksjonService,
                 personService = personService,
                 barnService = barnService,
-                tilgang = tilgang,
-                auditlogg = auditlogg,
+                stPeter = stPeter,
             )
         }
 
     @BeforeEach
     fun setup() {
         System.setProperty("Grupper.saksbehandler", "saksbehandler")
+        coEvery { stPeter.vedTilgangTilPerson(any(), any(), any(), any()) } coAnswers { arg<suspend () -> Unit>(3).invoke() }
+        coEvery { stPeter.vedTilgangTilPersonUtenOppslagslogg(any(), any(), any(), any()) } coAnswers {
+            arg<suspend () -> Unit>(3).invoke()
+        }
+    }
+
+    private fun stPeterAvviser() {
+        val avvist =
+            TilgangAvvistException(
+                title = "Ingen tilgang",
+                status = HttpStatusCode.Forbidden,
+                type = URI("urn:error:forbidden"),
+                detail = "Saksbehandler har ikke tilgang til personen",
+                instance = URI("/api/v1/person"),
+                traceId = "trace-123",
+            )
+        coEvery { stPeter.vedTilgangTilPerson(any(), any(), any(), any()) } throws avvist
+        coEvery { stPeter.vedTilgangTilPersonUtenOppslagslogg(any(), any(), any(), any()) } throws avvist
     }
 
     private fun manuellSøknad(
         kilde: Kilde = Kilde.MANUELL,
         tilstand: Tilstand = Tilstand.PÅBEGYNT,
+        ident: String = this.ident,
     ) = Søknad(
         ident = ident,
         tilstand = tilstand,
@@ -231,7 +256,29 @@ class SaksbehandlerSøknadApiTest {
             // then
             response.status shouldBe Created
             response.body<String>() shouldBe søknadId.toString()
-            verify { auditlogg.logg("123", ident, any()) }
+            verify { manuellSøknadService.opprett(ident, any(), any(), any(), "123") }
+        }
+    }
+
+    @Test
+    fun `POST saksbehandler-søknad sjekker tilgang på personen i requesten, ikke på saksbehandleren`() {
+        // given
+        val søknadId = UUID.randomUUID()
+        every { manuellSøknadService.opprett(ident, mottattDato, journalpostId, fagsakId, "123") } returns søknadId
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            client.post("/saksbehandler/soknad") {
+                header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                contentType(Json)
+                setBody(opprettBody())
+            }
+
+            // then
+            coVerify {
+                stPeter.vedTilgangTilPerson(ident = ident, token = any(), originRoute = any(), vedTilgangBlock = any())
+            }
+            coVerify(exactly = 0) { stPeter.vedTilgangTilPerson(ident = "123", any(), any(), any()) }
         }
     }
 
@@ -368,8 +415,11 @@ class SaksbehandlerSøknadApiTest {
     }
 
     @Test
-    fun `POST saksbehandler-søknad returnerer 403 når tilgangskontrollen avviser`() {
-        withMockAuthServerAndTestApplication(moduleFunction = testModule(SaksbehandlerTilgang(clusterName = "prod-gcp"))) {
+    fun `POST saksbehandler-søknad returnerer 403 som problem+json og oppretter ingenting når St Peter avviser`() {
+        // given
+        stPeterAvviser()
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
             // when
             val response =
                 client.post("/saksbehandler/soknad") {
@@ -380,6 +430,11 @@ class SaksbehandlerSøknadApiTest {
 
             // then
             response.status shouldBe Forbidden
+            response.contentType()?.withoutParameters() shouldBe ProblemJson
+            val json = objectMapper.readTree(response.bodyAsText())
+            json["status"].asInt() shouldBe 403
+            json["title"].asString() shouldBe "Ingen tilgang"
+            json["traceId"].asString() shouldBe "trace-123"
             verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any(), any()) }
         }
     }
@@ -397,6 +452,7 @@ class SaksbehandlerSøknadApiTest {
             // then
             response.status shouldBe BadRequest
             verify(exactly = 0) { manuellSøknadService.opprett(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) { stPeter.vedTilgangTilPerson(any(), any(), any(), any()) }
         }
     }
 
@@ -426,7 +482,7 @@ class SaksbehandlerSøknadApiTest {
     }
 
     @Test
-    fun `GET saksbehandler-søknad uten søknadId returnerer saksbehandlers påbegynte manuelle søknader og auditlogger hver ident`() {
+    fun `GET saksbehandler-søknad uten søknadId returnerer saksbehandlers påbegynte manuelle søknader`() {
         // given
         val annenIdent = "10987654321"
         val nyeste = manuellSøknad()
@@ -451,8 +507,8 @@ class SaksbehandlerSøknadApiTest {
             json[0]["fagsakId"].asString() shouldBe fagsakId
             json[0]["tilstand"].asString() shouldBe "PÅBEGYNT"
             json[1]["søknadId"].asString() shouldBe eldste.søknadId.toString()
-            verify(exactly = 1) { auditlogg.logg("123", ident, any()) }
-            verify(exactly = 1) { auditlogg.logg("123", annenIdent, any()) }
+            coVerify(exactly = 0) { stPeter.vedTilgangTilPerson(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { stPeter.vedTilgangTilPersonUtenOppslagslogg(any(), any(), any(), any()) }
         }
     }
 
@@ -471,7 +527,6 @@ class SaksbehandlerSøknadApiTest {
             // then
             response.status shouldBe OK
             response.bodyAsText() shouldBe "[]"
-            verify(exactly = 0) { auditlogg.logg(any(), any(), any()) }
         }
     }
 
@@ -483,6 +538,149 @@ class SaksbehandlerSøknadApiTest {
 
             // then
             response.status shouldBe Unauthorized
+        }
+    }
+
+    @Test
+    fun `GET saksbehandler-søknad sjekker tilgang på søknadens ident fra databasen med oppslagslogg`() {
+        // given
+        val identIDatabasen = "10987654321"
+        val søknad = manuellSøknad(ident = identIDatabasen)
+        every { manuellSøknadService.hent(søknad.søknadId) } returns søknad
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.get("/saksbehandler/soknad/${søknad.søknadId}") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                }
+
+            // then
+            response.status shouldBe OK
+            coVerify(exactly = 1) {
+                stPeter.vedTilgangTilPerson(
+                    ident = identIDatabasen,
+                    token = testAzureADToken,
+                    originRoute = "/saksbehandler/soknad/{soknadId}",
+                    vedTilgangBlock = any(),
+                )
+            }
+            coVerify(exactly = 0) { stPeter.vedTilgangTilPersonUtenOppslagslogg(any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun `GET saksbehandler-søknad returnerer 403 uten søknadsdata når St Peter avviser`() {
+        // given
+        val søknad = manuellSøknad()
+        every { manuellSøknadService.hent(søknad.søknadId) } returns søknad
+        stPeterAvviser()
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.get("/saksbehandler/soknad/${søknad.søknadId}") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                }
+
+            // then
+            response.status shouldBe Forbidden
+            val body = response.bodyAsText()
+            body.contains(søknad.søknadId.toString()) shouldBe false
+            body.contains(ident) shouldBe false
+            body.contains(journalpostId) shouldBe false
+        }
+    }
+
+    @Test
+    fun `GET saksbehandler-progress sjekker tilgang uten oppslagslogg`() {
+        // given
+        val søknad = manuellSøknad()
+        every { manuellSøknadService.hent(søknad.søknadId) } returns søknad
+        every { seksjonService.hentSeksjonIdForAlleLagredeSeksjoner(søknad.søknadId, ident) } returns listOf("din-situasjon")
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.get("/saksbehandler/soknad/${søknad.søknadId}/progress") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                }
+
+            // then
+            response.status shouldBe OK
+            coVerify(exactly = 1) {
+                stPeter.vedTilgangTilPersonUtenOppslagslogg(ident, testAzureADToken, "/saksbehandler/soknad/{soknadId}/progress", any())
+            }
+            coVerify(exactly = 0) { stPeter.vedTilgangTilPerson(any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun `feil i rutens egen logikk besvares ikke som tilgangsfeil selv om St Peter pakker dem inn`() {
+        // given: St. Peter gjør om RuntimeException fra blokken til TilgangAvvistException med status 500
+        val søknad = manuellSøknad()
+        every { manuellSøknadService.hent(søknad.søknadId) } returns søknad
+        coEvery { stPeter.vedTilgangTilPersonUtenOppslagslogg(any(), any(), any(), any()) } coAnswers {
+            try {
+                arg<suspend () -> Unit>(3).invoke()
+            } catch (e: RuntimeException) {
+                throw TilgangAvvistException(
+                    title = "En ukjent feil oppstod ved evaluering av tilgang",
+                    status = HttpStatusCode.InternalServerError,
+                    type = URI("urn:error:unknown"),
+                    detail = "Ukjent feil ved kontakt med StPeter: ${e.message}",
+                    instance = URI("/api/v1/person"),
+                )
+            }
+        }
+
+        every { seksjonService.lagre(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("databasefeil")
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModule()) {
+            // when
+            val response =
+                client.put("/saksbehandler/seksjon/${søknad.søknadId}/din-situasjon") {
+                    header(HttpHeaders.Authorization, "Bearer $testAzureADToken")
+                    contentType(Json)
+                    setBody(mapOf("seksjon" to "{}", "pdfGrunnlag" to "{}"))
+                }
+
+            // then: den opprinnelige feilen går til Ktors vanlige feilhåndtering, ikke til svaret for avvist tilgang
+            response.status shouldBe HttpStatusCode.InternalServerError
+            response.contentType()?.withoutParameters() shouldNotBe ProblemJson
+        }
+    }
+
+    @Test
+    fun `alle originRoutes er gyldige rutemaler for St Peter`() {
+        // given: ekte plugin med konfig som peker mot en port uten tjeneste. Ugyldig originRoute avvises med
+        // IllegalArgumentException før noe kall gjøres. Gyldig originRoute går videre og feiler først på OBO-bytte.
+        val ekteStPeter =
+            StPeterPlugin(
+                StPeterConfig(
+                    appName = "dp-soknad-orkestrator",
+                    url = "http://localhost:1",
+                    scope = "api://test.teamdagpenger.dp-stpeter/.default",
+                    clientId = "client-id",
+                    clientSecret = "client-secret",
+                    jwk = "{}",
+                    wellKnownUrl = "http://localhost:1/.well-known",
+                    tokenEndpoint = "http://localhost:1/token",
+                ),
+            )
+
+        fun avvistSomUgyldigRutemal(originRoute: String): Boolean {
+            val feil =
+                runCatching {
+                    runBlocking { ekteStPeter.vedTilgangTilPerson(ident = ident, token = "token", originRoute = originRoute) {} }
+                }.exceptionOrNull()
+            return feil is IllegalArgumentException && feil.message.orEmpty().contains("originRoute")
+        }
+
+        // when / then
+        avvistSomUgyldigRutemal("/saksbehandler/soknad/{søknadId}") shouldBe true
+        SaksbehandlerOriginRoute.alle.forEach { originRoute ->
+            withClue(originRoute) { avvistSomUgyldigRutemal(originRoute) shouldBe false }
         }
     }
 

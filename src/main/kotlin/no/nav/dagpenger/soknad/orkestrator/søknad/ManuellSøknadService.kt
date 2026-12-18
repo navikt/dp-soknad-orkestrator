@@ -66,7 +66,7 @@ class ManuellSøknadService(
                 throw e
             }
 
-        logg.info { "Opprettet manuell søknad $søknadId for journalpost $journalpostId" }
+        logg.info { "Opprettet manuell søknad $søknadId for journalpost $journalpostId av $opprettetAv" }
         sikkerlogg.info { "Opprettet manuell søknad $søknadId for journalpost $journalpostId og ident $ident av $opprettetAv" }
 
         return søknadId
@@ -95,7 +95,6 @@ class ManuellSøknadService(
         }
         søknadRepository.slett(søknad.søknadId, søknad.ident)
         SøknadMetrikker.slettet.labelValues("manuell").inc()
-        logg.info { "Slettet manuell søknad ${søknad.søknadId}" }
         return true
     }
 

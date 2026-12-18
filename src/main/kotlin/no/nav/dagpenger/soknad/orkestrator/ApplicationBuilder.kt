@@ -7,17 +7,17 @@ import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import no.dagpenger.stpeter.plugin.StPeterConfig
+import no.dagpenger.stpeter.plugin.StPeterPlugin
 import no.nav.dagpenger.pdl.createPersonOppslag
 import no.nav.dagpenger.pdl.createPersonOppslagBolk
 import no.nav.dagpenger.soknad.orkestrator.Configuration.azureAdClient
 import no.nav.dagpenger.soknad.orkestrator.Configuration.tokenXClient
 import no.nav.dagpenger.soknad.orkestrator.PostgresDataSourceBuilder.dataSource
 import no.nav.dagpenger.soknad.orkestrator.PostgresDataSourceBuilder.runMigration
-import no.nav.dagpenger.soknad.orkestrator.api.auth.Auditlogg
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAd
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.azureAdMaskin
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.tokenX
-import no.nav.dagpenger.soknad.orkestrator.api.auth.SaksbehandlerTilgang
 import no.nav.dagpenger.soknad.orkestrator.api.rotApi
 import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.AaregKlient
 import no.nav.dagpenger.soknad.orkestrator.arbeidsforhold.ArbeidsforholdService
@@ -111,7 +111,9 @@ internal class ApplicationBuilder(
         )
 
     // Manuell registrering av papirsøknad (saksbehandler). Personoppslag for vilkårlig ident gjøres med maskintoken,
-    // samme mønster som BarnService. Tilgang til personen sjekkes i SaksbehandlerTilgang (🔴 rød sone, stub).
+    // samme mønster som BarnService. Tilgang til personen sjekkes av St. Peter (Tilgangsmaskinen) med saksbehandlers OBO-token.
+    // StPeterConfig() leser miljøvariablene ved konstruksjon og feiler ved oppstart hvis noen mangler.
+    private val stPeter = StPeterPlugin(config = StPeterConfig())
     private val manuellSøknadService = ManuellSøknadService(søknadRepository, søknadService)
     private val saksbehandlerPersonService =
         PersonService(
@@ -173,8 +175,7 @@ internal class ApplicationBuilder(
                             seksjonService = seksjonService,
                             personService = saksbehandlerPersonService,
                             barnService = barnService,
-                            tilgang = SaksbehandlerTilgang(),
-                            auditlogg = Auditlogg(),
+                            stPeter = stPeter,
                         )
                         landApi()
                         behovApi(SynkronBehovløser(quizOpplysningRepositoryPostgres, seksjonRepository, søknadRepository))

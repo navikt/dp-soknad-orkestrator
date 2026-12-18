@@ -72,6 +72,10 @@ spec:
       value: {{AAREG_AUDIENCE}}
     - name: ENHETSREGISTERET_URL
       value: {{ENHETSREGISTERET_URL}}
+    - name: STPETER_URL
+      value: {{STPETER_URL}}
+    - name: STPETER_SCOPE
+      value: {{STPETER_SCOPE}}
 
   azure:
     application:
@@ -105,6 +109,8 @@ spec:
           namespace: okonomi
         - application: logging
           namespace: nais-system
+        - application: dp-stpeter
+          namespace: teamdagpenger
       external:
         - host: {{PDL_API_HOST}}
         - host: {{SAF_INGRESS}}
