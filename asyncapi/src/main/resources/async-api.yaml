@@ -56,6 +56,11 @@ channels:
           Meldingen publiseres før søknaden settes til JOURNALFØRT (med innsendt tidspunkt lik mottattDato ved midnatt).
           Feiler lagringen etterpå, kan saksbehandler sende inn på nytt, så samme søknad_uuid kan komme mer enn én gang.
           Nøkkel er fødselsnummer.
+
+          Topic: Meldingen publiseres på rapiden (teamdagpenger.rapid.v1), ikke på teamdagpenger.journalforing.v1
+          der dp-mottak publiserer sine. Dagens konsumenter (dp-behandling, dp-meldekort, dp-rapportering-personregister,
+          dp-datadeling, dp-innsyn og dp-dataprodukter) leser begge topicene. Nye konsumenter som bare leser
+          teamdagpenger.journalforing.v1, vil ikke se manuelt registrerte søknader.
         payload:
           type: object
           required:
