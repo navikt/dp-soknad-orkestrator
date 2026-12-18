@@ -95,32 +95,25 @@ class SøknadRepository(
         }
 
     /**
-     * Sjekker om journalposten allerede er koblet til en søknad, uansett kilde.
+     * Henter søknaden som journalposten er koblet til, uansett kilde, eller null hvis den ikke er koblet til noen.
      * Søknader som er slettet av systemet teller ikke, slik at papirsøknaden kan registreres på nytt.
+     * Er journalposten koblet til flere søknader, foretrekkes den manuelle. Unik indeks sørger for at det finnes
+     * maks én aktiv manuell søknad per journalpost.
      */
-    fun journalpostErKobletTilSøknad(journalpostId: String): Boolean =
+    fun hentSøknadKobletTilJournalpost(journalpostId: String): SøknadKobletTilJournalpost? =
         transaction {
-            SøknadTabell
-                .select(SøknadTabell.søknadId)
-                .where { SøknadTabell.journalpostId eq journalpostId }
-                .andWhere { tilstand neq SLETTET_AV_SYSTEM.name }
-                .limit(1)
-                .any()
-        }
-
-    /**
-     * Henter søknadId til den aktive (ikke slettede) manuelt registrerte søknaden som er koblet til journalposten.
-     * Unik indeks sørger for at det finnes maks én.
-     */
-    fun hentAktivManuellSøknadIdForJournalpost(journalpostId: String): UUID? =
-        transaction {
-            SøknadTabell
-                .select(SøknadTabell.søknadId)
-                .where { SøknadTabell.journalpostId eq journalpostId }
-                .andWhere { SøknadTabell.kilde eq Kilde.MANUELL.name }
-                .andWhere { tilstand neq SLETTET_AV_SYSTEM.name }
-                .map { it[SøknadTabell.søknadId] }
-                .firstOrNull()
+            val søknader =
+                SøknadTabell
+                    .select(SøknadTabell.søknadId, SøknadTabell.kilde)
+                    .where { SøknadTabell.journalpostId eq journalpostId }
+                    .andWhere { tilstand neq SLETTET_AV_SYSTEM.name }
+                    .map {
+                        SøknadKobletTilJournalpost(
+                            søknadId = it[SøknadTabell.søknadId],
+                            kilde = Kilde.valueOf(it[SøknadTabell.kilde]),
+                        )
+                    }
+            søknader.firstOrNull { it.kilde == Kilde.MANUELL } ?: søknader.firstOrNull()
         }
 
     /**
@@ -430,6 +423,11 @@ class SøknadRepository(
                 }.toList()
         }
 }
+
+data class SøknadKobletTilJournalpost(
+    val søknadId: UUID,
+    val kilde: Kilde,
+)
 
 object SøknadTabell : IntIdTable("soknad") {
     val opprettet: Column<LocalDateTime> = datetime("opprettet").default(now())

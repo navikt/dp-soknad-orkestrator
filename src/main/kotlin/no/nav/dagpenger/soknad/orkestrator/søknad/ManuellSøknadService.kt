@@ -3,6 +3,7 @@ package no.nav.dagpenger.soknad.orkestrator.søknad
 import com.github.navikt.tbd_libs.rapids_and_rivers_api.RapidsConnection
 import io.github.oshai.kotlinlogging.KotlinLogging
 import no.nav.dagpenger.soknad.orkestrator.metrikker.SøknadMetrikker
+import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadKobletTilJournalpost
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.melding.MeldingOmInnsendingFerdigstilt
 import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
@@ -40,8 +41,8 @@ class ManuellSøknadService(
         fagsakId: String,
         opprettetAv: String,
     ): UUID {
-        if (søknadRepository.journalpostErKobletTilSøknad(journalpostId)) {
-            throw JournalpostErAlleredeKobletTilSøknad(journalpostId, eksisterendeManuellSøknadId(journalpostId))
+        søknadRepository.hentSøknadKobletTilJournalpost(journalpostId)?.let { eksisterende ->
+            throw JournalpostErAlleredeKobletTilSøknad(journalpostId, eksisterende.manuellSøknadIdEllerNull())
         }
 
         val søknadId =
@@ -71,9 +72,11 @@ class ManuellSøknadService(
         return søknadId
     }
 
-    // Null hvis journalposten er koblet til en digital søknad. Den skal ikke vises til saksbehandler her.
     private fun eksisterendeManuellSøknadId(journalpostId: String): UUID? =
-        søknadRepository.hentAktivManuellSøknadIdForJournalpost(journalpostId)
+        søknadRepository.hentSøknadKobletTilJournalpost(journalpostId)?.manuellSøknadIdEllerNull()
+
+    // Null hvis journalposten er koblet til en digital søknad. Den skal ikke vises til saksbehandler her.
+    private fun SøknadKobletTilJournalpost.manuellSøknadIdEllerNull(): UUID? = søknadId.takeIf { kilde == Kilde.MANUELL }
 
     fun hent(søknadId: UUID): Søknad? = søknadRepository.hent(søknadId)
 

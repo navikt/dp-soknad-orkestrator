@@ -548,6 +548,87 @@ class SøknadRepositoryTest {
     }
 
     @Test
+    fun `hentSøknadKobletTilJournalpost returnerer null når journalposten ikke er koblet til en søknad`() {
+        // when
+        val koblet = søknadRepository.hentSøknadKobletTilJournalpost("598116231")
+
+        // then
+        koblet shouldBe null
+    }
+
+    @Test
+    fun `hentSøknadKobletTilJournalpost returnerer søknadId og kilde MANUELL for manuell søknad`() {
+        // given
+        val søknadId =
+            søknadRepository.opprett(
+                Søknad(
+                    randomUUID(),
+                    ident,
+                    journalpostId = "598116231",
+                    kilde = Kilde.MANUELL,
+                    opprettetAv = "Z123456",
+                    mottattDato = LocalDate.of(2026, 1, 15),
+                    fagsakId = "123456789",
+                ),
+            )
+
+        // when
+        val koblet = søknadRepository.hentSøknadKobletTilJournalpost("598116231")
+
+        // then
+        koblet shouldBe SøknadKobletTilJournalpost(søknadId = søknadId, kilde = Kilde.MANUELL)
+    }
+
+    @Test
+    fun `hentSøknadKobletTilJournalpost returnerer kilde DIGITAL for digital søknad`() {
+        // given
+        val søknadId = søknadRepository.opprett(Søknad(randomUUID(), ident, journalpostId = "598116231"))
+
+        // when
+        val koblet = søknadRepository.hentSøknadKobletTilJournalpost("598116231")
+
+        // then
+        koblet shouldBe SøknadKobletTilJournalpost(søknadId = søknadId, kilde = Kilde.DIGITAL)
+    }
+
+    @Test
+    fun `hentSøknadKobletTilJournalpost foretrekker manuell søknad når journalposten er koblet til flere`() {
+        // given
+        søknadRepository.opprett(Søknad(randomUUID(), ident, journalpostId = "598116231"))
+        val manuellSøknadId =
+            søknadRepository.opprett(
+                Søknad(
+                    randomUUID(),
+                    ident,
+                    journalpostId = "598116231",
+                    kilde = Kilde.MANUELL,
+                    opprettetAv = "Z123456",
+                    mottattDato = LocalDate.of(2026, 1, 15),
+                    fagsakId = "123456789",
+                ),
+            )
+
+        // when
+        val koblet = søknadRepository.hentSøknadKobletTilJournalpost("598116231")
+
+        // then
+        koblet shouldBe SøknadKobletTilJournalpost(søknadId = manuellSøknadId, kilde = Kilde.MANUELL)
+    }
+
+    @Test
+    fun `hentSøknadKobletTilJournalpost ignorerer søknader som er slettet av systemet`() {
+        // given
+        val søknadId = søknadRepository.opprett(Søknad(randomUUID(), ident, journalpostId = "598116231"))
+        søknadRepository.slettSøknadSomSystem(søknadId, ident)
+
+        // when
+        val koblet = søknadRepository.hentSøknadKobletTilJournalpost("598116231")
+
+        // then
+        koblet shouldBe null
+    }
+
+    @Test
     fun `hentSoknaderForIdent returnerer ikke manuelt registrerte søknader`() {
         // given
         val digitalSøknadId = randomUUID()
