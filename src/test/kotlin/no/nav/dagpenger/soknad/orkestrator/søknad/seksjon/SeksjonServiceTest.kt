@@ -7,6 +7,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import no.nav.dagpenger.soknad.orkestrator.config.objectMapper
+import no.nav.dagpenger.soknad.orkestrator.søknad.Kilde
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadService
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
 import java.time.LocalDateTime
@@ -118,6 +119,51 @@ class SeksjonServiceTest {
         verify {
             rapidsConnection.publish(ident, any())
         }
+    }
+
+    @Test
+    fun `lagre publiserer ikke statistikkmelding for manuelt registrerte søknader`() {
+        // given
+        val søknadId = UUID.randomUUID()
+        val ident = "12345678900"
+        val seksjonId = "din-situasjon"
+        every { søknadRepository.hentKilde(søknadId) } returns Kilde.MANUELL
+
+        // when
+        seksjonService.lagre(
+            søknadId = søknadId,
+            ident = ident,
+            seksjonId = seksjonId,
+            seksjonsvar = "{}",
+            pdfGrunnlag = "{}",
+        )
+
+        // then
+        verify { seksjonRepository.lagre(søknadId, ident, seksjonId, "{}", null, "{}") }
+        verify(exactly = 0) { rapidsConnection.publish(any(), any<String>()) }
+    }
+
+    @Test
+    fun `lagre publiserer statistikkmelding for digitale søknader`() {
+        // given
+        val søknadId = UUID.randomUUID()
+        val ident = "12345678900"
+        val seksjonId = "din-situasjon"
+        every { søknadRepository.hentKilde(søknadId) } returns Kilde.DIGITAL
+        every { seksjonRepository.hentSeksjonMetadata(søknadId, ident, seksjonId) } returns
+            SeksjonMetadata(seksjonId = seksjonId, opprettet = LocalDateTime.now(), oppdatert = null)
+
+        // when
+        seksjonService.lagre(
+            søknadId = søknadId,
+            ident = ident,
+            seksjonId = seksjonId,
+            seksjonsvar = "{}",
+            pdfGrunnlag = "{}",
+        )
+
+        // then
+        verify(exactly = 1) { rapidsConnection.publish(ident, any<String>()) }
     }
 
     @Test

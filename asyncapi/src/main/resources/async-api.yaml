@@ -47,6 +47,98 @@ channels:
                 verdi:
                     type: string
                     description: Verdi på løsning
+      innsending_ferdigstilt:
+        description: |
+          Publiseres når en saksbehandler har registrert en papirsøknad manuelt og sendt den inn.
+          Samme format som innsending_ferdigstilt fra dp-mottak, slik at eksisterende konsumenter plukker opp søknaden.
+          Skilles fra dp-mottaks meldinger med kilde = MANUELL og opprettetAv. aktørId sendes ikke.
+          Papirsøknaden er allerede journalført, så det lages ingen PDF og søknaden journalføres ikke på nytt.
+          Meldingen publiseres før søknaden settes til JOURNALFØRT (med innsendt tidspunkt lik mottattDato ved midnatt).
+          Feiler lagringen etterpå, kan saksbehandler sende inn på nytt, så samme søknad_uuid kan komme mer enn én gang.
+          Nøkkel er fødselsnummer.
+
+          Topic: Meldingen publiseres på rapiden (teamdagpenger.rapid.v1), ikke på teamdagpenger.journalforing.v1
+          der dp-mottak publiserer sine. Dagens konsumenter (dp-behandling, dp-meldekort, dp-rapportering-personregister,
+          dp-datadeling, dp-innsyn og dp-dataprodukter) leser begge topicene. Nye konsumenter som bare leser
+          teamdagpenger.journalforing.v1, vil ikke se manuelt registrerte søknader.
+        payload:
+          type: object
+          required:
+            - '@event_name'
+            - '@id'
+            - '@opprettet'
+            - fødselsnummer
+            - journalpostId
+            - datoRegistrert
+            - skjemaKode
+            - tittel
+            - type
+            - fagsakId
+            - fagsystem
+            - søknadsData
+            - bruk-dp-behandling
+            - kilde
+            - opprettetAv
+          properties:
+            '@event_name':
+              type: string
+              const: innsending_ferdigstilt
+            '@id':
+              type: string
+              format: uuid
+            '@opprettet':
+              type: string
+              description: Tidspunkt meldingen ble laget (LocalDateTime)
+            fødselsnummer:
+              type: string
+              description: Fødselsnummer til personen søknaden gjelder
+            journalpostId:
+              type: string
+              description: Journalposten papirsøknaden allerede er journalført på
+            datoRegistrert:
+              type: string
+              description: Datoen papirsøknaden ble mottatt, ved midnatt (LocalDateTime, f.eks. 2026-01-15T00:00:00)
+            skjemaKode:
+              type: string
+              description: Brevkode regnet ut fra svarene
+              enum: ['NAV 04-01.03', 'NAV 04-01.04', 'NAV 04-16.03', 'NAV 04-16.04']
+            tittel:
+              type: string
+              enum:
+                - Søknad om dagpenger (ikke permittert)
+                - Søknad om dagpenger ved permittering
+                - Søknad om gjenopptak av dagpenger
+                - Søknad om gjenopptak av dagpenger ved permittering
+            type:
+              type: string
+              description: Gjenopptak for skjemakode 04-16.*, ellers NySøknad
+              enum: [NySøknad, Gjenopptak]
+            fagsakId:
+              type: string
+              description: |
+                Fagsaken papirsøknaden hører til. Arena-saksnummer (heltall større enn 0) når fagsystem er ARENA,
+                sak-ID fra dp-sak (UUID med små bokstaver) når fagsystem er DAGPENGER.
+            fagsystem:
+              type: string
+              description: Utledet fra formatet på fagsakId
+              enum: [ARENA, DAGPENGER]
+            søknadsData:
+              type: object
+              required: [søknad_uuid]
+              properties:
+                søknad_uuid:
+                  type: string
+                  format: uuid
+                  description: Id til den manuelt registrerte søknaden
+            bruk-dp-behandling:
+              type: boolean
+              const: true
+            kilde:
+              type: string
+              const: MANUELL
+            opprettetAv:
+              type: string
+              description: NAVident til saksbehandleren som registrerte søknaden
 
 operations:
   publish:
