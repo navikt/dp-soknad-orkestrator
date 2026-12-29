@@ -11,6 +11,7 @@ import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import no.nav.dagpenger.soknad.orkestrator.api.auth.ident
+import no.nav.dagpenger.soknad.orkestrator.søknad.avvisManuellSøknad
 import no.nav.dagpenger.soknad.orkestrator.utils.validerOgFormaterSøknadIdParam
 import no.nav.dagpenger.soknad.orkestrator.utils.validerSeksjonIdParam
 
@@ -21,6 +22,7 @@ internal fun Application.seksjonApi(seksjonService: SeksjonService) {
                 put {
                     val søknadId = validerOgFormaterSøknadIdParam() ?: return@put
                     val seksjonId = validerSeksjonIdParam() ?: return@put
+                    if (avvisManuellSøknad(seksjonService.søknadService, søknadId)) return@put
                     val putSeksjonRequestBody = call.receive<PutSeksjonRequestBody>()
                     seksjonService.lagre(
                         søknadId,
@@ -35,6 +37,7 @@ internal fun Application.seksjonApi(seksjonService: SeksjonService) {
                 get {
                     val søknadId = validerOgFormaterSøknadIdParam() ?: return@get
                     val seksjonId = validerSeksjonIdParam() ?: return@get
+                    if (avvisManuellSøknad(seksjonService.søknadService, søknadId)) return@get
 
                     val seksjonsvar =
                         seksjonService.hentSeksjonsvar(søknadId, call.ident(), seksjonId)
@@ -62,6 +65,7 @@ internal fun Application.seksjonApi(seksjonService: SeksjonService) {
                     put {
                         val søknadId = validerOgFormaterSøknadIdParam() ?: return@put
                         val seksjonId = validerSeksjonIdParam() ?: return@put
+                        if (avvisManuellSøknad(seksjonService.søknadService, søknadId)) return@put
                         seksjonService.lagreDokumentasjonskrav(
                             søknadId,
                             call.ident(),
@@ -76,6 +80,7 @@ internal fun Application.seksjonApi(seksjonService: SeksjonService) {
                     put {
                         val søknadId = validerOgFormaterSøknadIdParam() ?: return@put
                         val seksjonId = validerSeksjonIdParam() ?: return@put
+                        if (avvisManuellSøknad(seksjonService.søknadService, søknadId)) return@put
 
                         seksjonService.lagreDokumentasjonskravEttersending(
                             søknadId,
@@ -91,6 +96,7 @@ internal fun Application.seksjonApi(seksjonService: SeksjonService) {
             route("/seksjon/{søknadId}") {
                 get {
                     val søknadId = validerOgFormaterSøknadIdParam() ?: return@get
+                    if (avvisManuellSøknad(seksjonService.søknadService, søknadId)) return@get
 
                     val seksjoner = seksjonService.hentAlleSeksjonsvar(søknadId, call.ident())
 

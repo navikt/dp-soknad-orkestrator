@@ -7,6 +7,7 @@ val prometheusMetricsCoreVersion: String by project
 val openHtmlToPdfVersion: String by project
 val dagpengerOauth2KlientVersion: String by project
 val freemarkerVersion: String by project
+val stpeterPluginVersion: String by project
 
 val junitJupiterVersion: String by project
 
@@ -62,6 +63,7 @@ dependencies {
     implementation("no.nav.pam.geography:pam-geography:$pamGeographyVersion")
     implementation("no.nav.dagpenger:pdl-klient:$pdlVersion")
     implementation("org.freemarker:freemarker:$freemarkerVersion")
+    implementation("no.nav.dagpenger:stpeter-plugin:$stpeterPluginVersion")
 
     implementation("io.ktor:ktor-server-netty:${libs.versions.ktor.get()}")
     implementation("io.ktor:ktor-server-config-yaml:${libs.versions.ktor.get()}")

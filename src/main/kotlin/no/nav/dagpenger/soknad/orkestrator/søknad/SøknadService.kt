@@ -37,6 +37,8 @@ class SøknadService(
 
     fun søknadFinnes(søknadId: UUID) = søknadRepository.hent(søknadId) != null
 
+    fun erManuellSøknad(søknadId: UUID) = søknadRepository.hentKilde(søknadId) == Kilde.MANUELL
+
     fun publiserMeldingOmSøknadInnsendt(
         søknadId: UUID,
         ident: String,
@@ -165,6 +167,11 @@ class SøknadService(
         ident: String,
     ) = seksjonRepository.hentDokumentasjonskrav(søknadId, ident)
 
+    fun hentLagredeSeksjonIder(
+        søknadId: UUID,
+        ident: String,
+    ): List<String> = seksjonRepository.hentSeksjonIdForAlleLagredeSeksjoner(søknadId, ident)
+
     fun finnSendSenereDokumentasjonskraveneForEnSøknad(
         søknadId: UUID,
         ident: String,
@@ -225,15 +232,6 @@ class SøknadService(
         }
         return alleSøknaderForSøkeren
     }
-
-    private fun hentTittelForSkjemaKode(skjemakode: String) =
-        when (skjemakode) {
-            "04-16.04" -> "Søknad om gjenopptak av dagpenger ved permittering"
-            "04-01.04" -> "Søknad om dagpenger ved permittering"
-            "04-16.03" -> "Søknad om gjenopptak av dagpenger"
-            "04-01.03" -> "Søknad om dagpenger (ikke permittert)"
-            else -> "Søknad om dagpenger"
-        }
 
     fun finnSkjemaKode(
         ident: String,

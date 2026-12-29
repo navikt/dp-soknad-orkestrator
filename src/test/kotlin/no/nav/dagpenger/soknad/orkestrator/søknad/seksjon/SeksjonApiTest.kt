@@ -2,11 +2,13 @@ package no.nav.dagpenger.soknad.orkestrator.søknad.seksjon
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
@@ -21,7 +23,9 @@ import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.jwt.jwt
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import no.nav.dagpenger.soknad.orkestrator.api.auth.AuthFactory.tokenX
+import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadService
 import no.nav.dagpenger.soknad.orkestrator.utils.TestApplication.testTokenXToken
 import no.nav.dagpenger.soknad.orkestrator.utils.TestApplication.withMockAuthServerAndTestApplication
 import kotlin.test.Test
@@ -364,6 +368,41 @@ class SeksjonApiTest {
                 }
 
             response.status shouldBe BadRequest
+        }
+    }
+
+    @Test
+    fun `tokenX-seksjonsrutene svarer 404 for manuelt registrerte søknader`() {
+        // given
+        val søknadId = "e857fa6d-b004-4e11-84df-ed7a17801ff7"
+        val søknadService = mockk<SøknadService>(relaxed = true)
+        every { seksjonService.søknadService } returns søknadService
+        every { søknadService.erManuellSøknad(any()) } returns true
+
+        withMockAuthServerAndTestApplication(moduleFunction = testModuleFunction) {
+            // when
+            val hentSeksjon =
+                client.get("/seksjon/$søknadId/din-situasjon") {
+                    header(HttpHeaders.Authorization, "Bearer $testTokenXToken")
+                }
+            val hentAlle =
+                client.get("/seksjon/$søknadId") {
+                    header(HttpHeaders.Authorization, "Bearer $testTokenXToken")
+                }
+            val lagre =
+                client.put("/seksjon/$søknadId/din-situasjon") {
+                    header(HttpHeaders.Authorization, "Bearer $testTokenXToken")
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"seksjon": "{}", "pdfGrunnlag": "{}"}""")
+                }
+
+            // then
+            hentSeksjon.status shouldBe NotFound
+            hentAlle.status shouldBe NotFound
+            lagre.status shouldBe NotFound
+            hentSeksjon.bodyAsText() shouldBe "Fant ikke søknad $søknadId"
+            hentSeksjon.bodyAsText() shouldNotContain "saksbehandler"
+            verify(exactly = 0) { seksjonService.lagre(any(), any(), any(), any(), any(), any()) }
         }
     }
 }

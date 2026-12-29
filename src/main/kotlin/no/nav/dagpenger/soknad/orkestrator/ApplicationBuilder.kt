@@ -7,6 +7,8 @@ import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import no.dagpenger.stpeter.plugin.StPeterConfig
+import no.dagpenger.stpeter.plugin.StPeterPlugin
 import no.nav.dagpenger.pdl.createPersonOppslag
 import no.nav.dagpenger.pdl.createPersonOppslagBolk
 import no.nav.dagpenger.soknad.orkestrator.Configuration.azureAdClient
@@ -37,6 +39,7 @@ import no.nav.dagpenger.soknad.orkestrator.personalia.PersonaliaService
 import no.nav.dagpenger.soknad.orkestrator.personalia.personaliaApi
 import no.nav.dagpenger.soknad.orkestrator.quizOpplysning.db.QuizOpplysningRepositoryPostgres
 import no.nav.dagpenger.soknad.orkestrator.saf.SafKlient
+import no.nav.dagpenger.soknad.orkestrator.søknad.ManuellSøknadService
 import no.nav.dagpenger.soknad.orkestrator.søknad.SøknadService
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadPersonaliaRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.db.SøknadRepository
@@ -50,6 +53,7 @@ import no.nav.dagpenger.soknad.orkestrator.søknad.mottak.SøknadPdfOgVedleggJou
 import no.nav.dagpenger.soknad.orkestrator.søknad.mottak.SøknadSlettetMottak
 import no.nav.dagpenger.soknad.orkestrator.søknad.mottak.SøknadsbehandlingFerdigMottak
 import no.nav.dagpenger.soknad.orkestrator.søknad.pdf.PdfPayloadService
+import no.nav.dagpenger.soknad.orkestrator.søknad.saksbehandlerSøknadApi
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonRepository
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.SeksjonService
 import no.nav.dagpenger.soknad.orkestrator.søknad.seksjon.seksjonApi
@@ -105,6 +109,22 @@ internal class ApplicationBuilder(
                     ).access_token ?: throw RuntimeException("Kunne ikke hente token")
             },
         )
+
+    // Manuell registrering av papirsøknad (saksbehandler). Personoppslag for vilkårlig ident gjøres med maskintoken,
+    // samme mønster som BarnService. Tilgang til personen sjekkes av St. Peter (Tilgangsmaskinen) med saksbehandlers OBO-token.
+    // StPeterConfig() leser miljøvariablene ved konstruksjon og feiler ved oppstart hvis noen mangler.
+    private val stPeter = StPeterPlugin(config = StPeterConfig())
+    private val manuellSøknadService = ManuellSøknadService(søknadRepository, søknadService)
+    private val saksbehandlerPersonService =
+        PersonService(
+            personOppslag = createPersonOppslag(url = Configuration.pdlApiUrl),
+            tokenProvider = { _ ->
+                azureAdClient
+                    .clientCredentials(
+                        scope = Configuration.pdlApiSystemScope,
+                    ).access_token ?: throw RuntimeException("Kunne ikke hente token")
+            },
+        )
     private val aaregKlient: AaregKlient =
         AaregKlient(
             aaregUrl = Configuration.aaregUrl,
@@ -149,6 +169,14 @@ internal class ApplicationBuilder(
                         seksjonApi(seksjonService)
                         personaliaApi(personaliaService)
                         barnApi(barnService)
+                        saksbehandlerSøknadApi(
+                            manuellSøknadService = manuellSøknadService,
+                            søknadService = søknadService,
+                            seksjonService = seksjonService,
+                            personService = saksbehandlerPersonService,
+                            barnService = barnService,
+                            stPeter = stPeter,
+                        )
                         landApi()
                         behovApi(SynkronBehovløser(quizOpplysningRepositoryPostgres, seksjonRepository, søknadRepository))
                     }
@@ -156,6 +184,7 @@ internal class ApplicationBuilder(
             ).also { rapidsConnection ->
                 søknadService.setRapidsConnection(rapidsConnection)
                 seksjonService.setRapidsConnection(rapidsConnection)
+                manuellSøknadService.setRapidsConnection(rapidsConnection)
                 MeldingOmSøknadKlarTilJournalføringMottak(
                     rapidsConnection,
                     søknadRepository,

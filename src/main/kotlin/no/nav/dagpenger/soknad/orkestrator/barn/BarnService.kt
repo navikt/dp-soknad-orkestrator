@@ -8,6 +8,7 @@ import no.nav.dagpenger.pdl.adresse.AdresseMapper
 import no.nav.dagpenger.pdl.adresse.AdresseVisitor
 import no.nav.dagpenger.pdl.adresse.PDLAdresse
 import no.nav.dagpenger.soknad.orkestrator.barn.BarnService.Iso3LandkodeMapper.UKJENT
+import java.time.LocalDate
 
 class BarnService(
     private val personOppslagBolk: PersonOppslagBolk,
@@ -15,7 +16,14 @@ class BarnService(
 ) {
     private val sikkerLogg = KotlinLogging.logger("tjenestekall")
 
-    suspend fun hentBarn(fnr: String): List<BarnDto> =
+    /**
+     * Henter barn under 18 år. Uten [påDato] gjelder alderen i dag. Med [påDato] tas bare barn som er under 18 år
+     * på den datoen med, for eksempel datoen en papirsøknad ble mottatt.
+     */
+    suspend fun hentBarn(
+        fnr: String,
+        påDato: LocalDate? = null,
+    ): List<BarnDto> =
         try {
             personOppslagBolk
                 .hentBarn(
@@ -25,7 +33,9 @@ class BarnService(
                         "behandlingsnummer" to "B286",
                     ),
                 ).map { mapToBarn(it) }
-                .filter { it.alder < 18 }
+                .filter { barn ->
+                    if (påDato == null) barn.alder < 18 else barn.fødselsdato.plusYears(18).isAfter(påDato)
+                }
         } catch (e: Exception) {
             sikkerLogg.error(e) { "Feil under utehenting av barn fra PDL for fnr $fnr." }
             throw e
