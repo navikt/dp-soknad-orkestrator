@@ -71,7 +71,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
         søknadsdata["verneplikt"]["seksjonsdata"].asString() shouldBe seksjoner.find { it.seksjonId == "verneplikt" }?.data
         søknadsdata["din-situasjon"] shouldNotBe null
         søknadsdata["din-situasjon"]["seksjonsdata"].asString().trim() shouldBe
-            """{"seksjonId":"din-situasjon","seksjonsvar":{"harDuMottattDagpengerFraNavILøpetAvDeSiste52Ukene":"ja","hvilkenDatoSøkerDuGjenopptakFra":"2024-02-21"},"versjon":1}"""
+            """{"seksjonId":"din-situasjon","seksjonsvar":{"harDuMottattDagpengerFraNavILøpetAvDeSiste52Ukene":"ja","hvilkenDatoSøkerDuGjenopptakFra":"2024-02-21"},"versjon":1,"språk":"nb"}"""
 
         rapidsConnection.inspektør.message(2)["@event_name"].asString() shouldBe "dokumentkrav_innsendt"
         rapidsConnection.inspektør.message(2)["innsendingsType"].asString() shouldBe "INNSENDT"
@@ -147,7 +147,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
             SeksjonMedTidstempler(
                 seksjonId = "din-situasjon",
                 data =
-                    """{"seksjonId":"din-situasjon","seksjonsvar":{"harDuMottattDagpengerFraNavILøpetAvDeSiste52Ukene":"ja","årsakTilAtDagpengeneBleStanset":"dfg","hvilkenDatoSøkerDuGjenopptakFra":"2024-02-21"},"versjon":1}"""
+                    """{"seksjonId":"din-situasjon","seksjonsvar":{"harDuMottattDagpengerFraNavILøpetAvDeSiste52Ukene":"ja","årsakTilAtDagpengeneBleStanset":"dfg","hvilkenDatoSøkerDuGjenopptakFra":"2024-02-21"},"versjon":1,"språk":"nb"}"""
                         .trim(),
                 opprettet = LocalDateTime.now(),
                 oppdatert = LocalDateTime.now(),
@@ -155,7 +155,7 @@ class MeldingOmSøknadKlarTilJournalføringMottakTest {
             SeksjonMedTidstempler(
                 seksjonId = "verneplikt",
                 data =
-                    """{"seksjonId":"verneplikt","seksjonsvar":{"avtjentVerneplikt":"ja"},"versjon":1}""".trim(),
+                    """{"seksjonId":"verneplikt","seksjonsvar":{"avtjentVerneplikt":"ja"},"versjon":1,"språk":"nb"}""".trim(),
                 opprettet = LocalDateTime.now(),
                 oppdatert = LocalDateTime.now(),
             ),

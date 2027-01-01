@@ -89,11 +89,13 @@ class SøknadEndretTilstandMelding(
                 seksjonssvarJson = seksjonsdataJson["seksjonsvar"],
                 tillatteFelter = tillatteFelter,
             )
+
         val seksjon =
             mapOf(
                 "seksjonId" to seksjonsdataJson["seksjonId"].asString(),
                 "seksjonsvar" to filtrertSeksjonsdata,
                 "versjon" to seksjonsdataJson["versjon"].asInt(),
+                "språk" to seksjonsdataJson["språk"].asString(),
             )
         return objectMapper.writeValueAsString(seksjon)
     }
